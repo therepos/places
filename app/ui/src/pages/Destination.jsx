@@ -32,6 +32,7 @@ export default function Destination({ id, wide, selectedId }) {
   }, [all, me]);
 
   const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located), [todo, visited]);
+  const centre = useMemo(() => (dest?.lat != null ? { lat: dest.lat, lng: dest.lng } : null), [dest?.lat, dest?.lng]);
   const onSelect = useCallback((pid) => navigate(`/p/${pid}`, { replace: location.pathname.startsWith("/p/") }), []);
 
   const locate = () => {
@@ -63,7 +64,7 @@ export default function Destination({ id, wide, selectedId }) {
     <div className={`dest-page${selected && wide ? " has-panel" : ""}`}>
       <div className="dest-map">
         <MapView places={pins} selectedId={selectedId} onSelect={onSelect} me={me} onLocate={locate} locating={locating} tiles={app.meta.tiles}
-          padRight={wide && selected ? 400 : 0} />
+          padRight={wide && selected ? 400 : 0} centre={centre} />
         {!wide && <button className="map-btn back" onClick={() => goBack("/")} aria-label="Back to destinations"><Icon name="back" /></button>}
         {wide && selected && (
           <aside className="place-panel" aria-label={selected.name}>

@@ -130,9 +130,13 @@ async def resolve_link(body: LinkIn, user=Depends(current_user)):
         return {"kind": "maps", "name": "", "lat": None, "lng": None, "url": body.url}
     parsed = gplaces.parse_maps_url(full)
     out = {"kind": "maps", **parsed, "url": body.url}
-    if parsed["lat"] is not None:
-        with db() as conn:
+    with db() as conn:
+        if parsed["lat"] is not None:
             out["joins"] = geo.preview(conn, user["id"], parsed["lat"], parsed["lng"], parsed["name"])
+        elif parsed["near_lat"] is not None:
+            # A phone link: no exact position, but enough to say which destination it belongs to.
+            guess = gplaces.guess_area_name(parsed["name"])
+            out["joins"] = {**geo.preview(conn, user["id"], parsed["near_lat"], parsed["near_lng"], guess), "km": None}
     return out
 
 
@@ -143,6 +147,9 @@ class PlaceIn(BaseModel):
     lat: Optional[float] = Field(default=None, ge=-90, le=90)
     lng: Optional[float] = Field(default=None, ge=-180, le=180)
     google_maps_url: str = Field(default="", max_length=2000)
+    # Rough area for a place with no exact position. Used to choose a destination, never stored as a pin.
+    near_lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    near_lng: Optional[float] = Field(default=None, ge=-180, le=180)
     destination_id: Optional[int] = None
     destination_name: str = Field(default="", max_length=80)
     note: str = Field(default="", max_length=4000)
@@ -187,6 +194,8 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
             manual = 1
         elif located:
             dest_id = geo.assign(conn, uid, lat, lng, body.destination_name or hint)
+        elif body.near_lat is not None and body.near_lng is not None:
+            dest_id = geo.assign_near(conn, uid, body.near_lat, body.near_lng, body.destination_name)
         else:
             dest_id = geo.find_or_create_by_name(conn, uid, body.destination_name)
 

@@ -13,6 +13,7 @@ Record interesting places in a hurry, then see them by destination when planning
 2. The Google key is only ever sent in a request header from `gplaces.py`. Never build a URL containing it and never return one to the client.
 3. `main.frontend` must not serve anything outside `STATIC_DIR`.
 4. The server never fetches arbitrary user-supplied URLs. Only Google Maps short links are followed, host-checked at every hop.
+   Links shared from the Google Maps phone app carry no coordinates, only a feature id. `gplaces.area_of_feature` decodes it to a rough area (often kilometres off). That area may choose a destination (`near_lat`/`near_lng`), and must never be stored or shown as a pin.
 5. Refreshing a place from Google never changes its name, note or destination.
 6. No inline styles in components. Tokens and all styles live in `app/ui/src/styles.css`.
 7. Interactive things are `<button>` or `<a>`, with an accessible name.
