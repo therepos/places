@@ -34,6 +34,7 @@ export default function Find({ itemId, q = "", link = "" }) {
     const term = text.trim();
     if (term.length < 2) return;
     if (!app.meta.google) {
+      if (pin) return; // a link is being saved: there is nothing to look up, and no error to show
       setStatus("error");
       setError("Google lookup is switched off on this server. You can still save the place by name.");
       return;
@@ -65,7 +66,9 @@ export default function Find({ itemId, q = "", link = "" }) {
       setPin(res);
       if (res.name) {
         setQuery(res.name);
-        run(res.name, res.lat != null ? { lat: res.lat, lng: res.lng } : null);
+        const near = res.lat != null ? { lat: res.lat, lng: res.lng }
+          : res.near_lat != null ? { lat: res.near_lat, lng: res.near_lng } : null;
+        if (app.meta.google) run(res.name, near);
       }
     }).catch(() => {});
     return () => { live = false; };
@@ -108,6 +111,20 @@ export default function Find({ itemId, q = "", link = "" }) {
     setSaving("pin");
     finish(await app.savePlace({ name, lat: pin.lat, lng: pin.lng, google_maps_url: mapsLink, ...source,
       destination_name: pin.joins?.id ? "" : name }), name);
+  };
+
+  // Links shared from the Google Maps phone app say roughly where a place is, but not exactly.
+  const rough = pin && pin.lat == null && pin.near_lat != null;
+  const showRough = rough && (!app.meta.google || status === "error" || (status === "done" && !results?.length));
+  const linkInfo = rough
+    ? { url: mapsLink, near_lat: pin.near_lat, near_lng: pin.near_lng, guess: pin.joins?.name || "", preferNew: !pin.joins?.id }
+    : null;
+  const saveRough = async () => {
+    const name = (query.trim() || pin.name || "").trim();
+    if (!name) return input.current?.focus();
+    if (!pin.joins?.id) return setManual(true); // a new destination needs a name from you
+    setSaving("pin");
+    finish(await app.savePlace({ name, google_maps_url: mapsLink, near_lat: pin.near_lat, near_lng: pin.near_lng, ...source }), name);
   };
 
   if (itemId && !item) {
@@ -161,6 +178,22 @@ export default function Find({ itemId, q = "", link = "" }) {
         </>
       )}
 
+      {showRough && (
+        <>
+          <h2 className="label">From the link</h2>
+          <div className="result">
+            <span className="thumb p2"><Icon name="pin" /></span>
+            <span className="t">
+              <b>{query.trim() || pin.name || "Place from Google Maps"}</b>
+              <span className="sub">Saved without a map pin</span>
+              <Joins joins={pin.joins} />
+            </span>
+            <button className="pill" onClick={saveRough} disabled={saving === "pin"}>{saving === "pin" ? "Saving" : "Save"}</button>
+          </div>
+          <p className="hint">Links shared from the Google Maps phone app carry no exact position. Edit the name above if it reads oddly. Directions will open your original link.</p>
+        </>
+      )}
+
       {already.length > 0 && (
         <>
           <h2 className="label">Already saved</h2>
@@ -201,7 +234,7 @@ export default function Find({ itemId, q = "", link = "" }) {
         </>
       )}
 
-      {query.trim().length >= 2 && status !== "loading" && (
+      {query.trim().length >= 2 && status !== "loading" && !showRough && (
         <button className="text-btn manual" onClick={() => setManual(true)}>Save “{query.trim()}” without Google</button>
       )}
 
@@ -216,7 +249,7 @@ export default function Find({ itemId, q = "", link = "" }) {
         </footer>
       )}
 
-      {manual && <Manual name={query.trim()} source={source} onClose={() => setManual(false)} onSaved={(res) => { setManual(false); finish(res, query.trim()); }} />}
+      {manual && <Manual name={query.trim()} source={source} link={linkInfo} onClose={() => setManual(false)} onSaved={(res) => { setManual(false); finish(res, query.trim()); }} />}
     </div>
   );
 }
@@ -227,21 +260,28 @@ function Joins({ joins, fallback }) {
   return <span className="joins new"><Icon name="plus" size={12} /> New destination: {joins.name || fallback}</span>;
 }
 
-function Manual({ name, source, onClose, onSaved }) {
+function Manual({ name, source, link, onClose, onSaved }) {
   const app = useApp();
   const dests = app.data.destinations;
-  const [form, setForm] = useState({ name, dest: dests[0] ? String(dests[0].id) : "new", fresh: "" });
+  const [form, setForm] = useState({
+    name,
+    dest: link?.preferNew || !dests[0] ? "new" : String(dests[0].id),
+    fresh: link?.guess || "",
+  });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   return (
-    <Sheet title="Save without Google" onClose={onClose}>
+    <Sheet title={link ? "Save from the link" : "Save without Google"} onClose={onClose}>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
         const body = { name: form.name.trim(), ...source };
+        if (link) Object.assign(body, { google_maps_url: link.url, near_lat: link.near_lat, near_lng: link.near_lng });
         if (form.dest === "new") body.destination_name = form.fresh.trim();
         else body.destination_id = Number(form.dest);
         onSaved(await app.savePlace(body));
       }}>
-        <p className="sheet-note">It is saved by name only, with no map position, hours or photos.</p>
+        <p className="sheet-note">{link
+          ? "It is saved without a map pin. Directions will open your Google Maps link."
+          : "It is saved by name only, with no map position, hours or photos."}</p>
         <label>Name<input value={form.name} onChange={set("name")} required maxLength={200} /></label>
         <label>Destination
           <select value={form.dest} onChange={set("dest")}>

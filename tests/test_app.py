@@ -208,7 +208,8 @@ def test_normalise_shared_text():
 
 def test_maps_links():
     full = "https://www.google.com/maps/place/Fu+He+Hui/@31.22,121.42,17z/data=!3d31.2205!4d121.4291"
-    assert gplaces.parse_maps_url(full) == {"name": "Fu He Hui", "lat": 31.2205, "lng": 121.4291, "url": full}
+    assert gplaces.parse_maps_url(full) == {"name": "Fu He Hui", "lat": 31.2205, "lng": 121.4291, "url": full,
+                                            "near_lat": None, "near_lng": None}
     assert gplaces.is_maps_url("https://maps.app.goo.gl/AbC123")
     for bad in ("https://evil.com/maps/place/x", "http://google.com.evil.io/maps", "file:///etc/passwd",
                 "https://169.254.169.254/maps", "https://www.google.com/search?q=maps", "not a url"):
@@ -330,3 +331,48 @@ def test_existing_database_is_migrated_in_place(app_env):
     assert conn.execute("SELECT COUNT(*) FROM places WHERE photo LIKE '%key=%'").fetchone()[0] == 0
     assert "sessions" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     conn.close()
+
+
+PHONE_LINK = ("https://www.google.com/maps/place/2+Yishun+Walk,+HomeTeamNS+Khatib,+Singapore+767944/"
+              "data=!4m2!3m1!1s0x31da15a34c552e0b:0xce04f2db376b4770!18m1!1e1?utm_source=mstt_1&entry=gps")
+
+
+def test_phone_share_links_give_an_area_but_no_pin():
+    p = gplaces.parse_maps_url(PHONE_LINK)
+    assert p["name"] == "2 Yishun Walk, HomeTeamNS Khatib, Singapore 767944"
+    assert p["lat"] is None and p["lng"] is None
+    assert abs(p["near_lat"] - 1.42) < 0.1 and abs(p["near_lng"] - 103.85) < 0.1  # Singapore, within a few km
+    assert gplaces.guess_area_name(p["name"]) == "Singapore"
+    assert gplaces.guess_area_name("Fu He Hui, 1037 Yuyuan Rd, Shanghai, China, 200050") == "China"
+    assert gplaces.guess_area_name("") == ""
+    # A laptop link has exact coordinates, so no rough area is needed.
+    exact = gplaces.parse_maps_url("https://www.google.com/maps/place/X/@1.3,103.8,17z/data=!1s0x31da15a34c552e0b:0x1!3d1.30!4d103.80")
+    assert exact["lat"] == 1.30 and exact["near_lat"] is None
+    assert gplaces.area_of_feature(0x60188bbd9009ec09)[0] == __import__("pytest").approx(35.6587, abs=0.01)  # Tokyo Tower
+
+
+def test_phone_link_saves_under_the_right_destination_without_a_key(alice, monkeypatch):
+    async def expand(url):
+        return PHONE_LINK
+    monkeypatch.setattr(gplaces, "expand_maps_url", expand)
+    short = "https://maps.app.goo.gl/irQ9gyWfnAzcs8dj9?g_st=ac"
+
+    r = alice.post("/api/resolve-link", json={"url": short}).json()
+    assert r["lat"] is None and r["near_lat"] and r["joins"] == {"id": None, "name": "Singapore", "km": None}
+
+    body = {"name": "HomeTeamNS Khatib", "google_maps_url": short, "near_lat": r["near_lat"], "near_lng": r["near_lng"],
+            "destination_name": "Singapore"}
+    first = alice.post("/api/places", json=body).json()
+    assert first["destination"]["name"] == "Singapore" and first["place"]["located"] is False
+    assert first["place"]["google_maps_url"] == short  # Directions can still open the exact place
+
+    # A second phone link in the same city joins it, and the search preview says so.
+    again = alice.post("/api/resolve-link", json={"url": short}).json()
+    assert again["joins"]["id"] == first["destination"]["id"] and again["joins"]["km"] is None
+    second = alice.post("/api/places", json={**body, "name": "Another place", "destination_name": ""}).json()
+    assert second["place"]["destination_id"] == first["destination"]["id"]
+    assert len(alice.get("/api/state").json()["destinations"]) == 1
+
+    # A place with a real position nearby still joins the same destination.
+    exact = alice.post("/api/places", json={"name": "Marina Bay Sands", "lat": 1.2834, "lng": 103.8607}).json()
+    assert exact["place"]["destination_id"] == first["destination"]["id"] and exact["place"]["located"] is True

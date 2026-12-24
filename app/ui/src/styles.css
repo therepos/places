@@ -181,7 +181,8 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .dest-map { position: relative; height: 40dvh; min-height: 230px; flex-shrink: 0; }
 .map, .map-canvas { position: absolute; inset: 0; }
 .map-canvas { background: var(--surface2); z-index: 0; }
-.map-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--mid); font-size: 14px; z-index: 500; pointer-events: none; }
+.map-empty { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; padding: 0 16px; z-index: 500; pointer-events: none; }
+.map-empty span { background: var(--card); color: var(--mid); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: 13px; box-shadow: 0 2px 8px var(--shadow); }
 .map-btn { position: absolute; z-index: 1001; width: 44px; height: 44px; border-radius: 50%; background: var(--card); color: var(--ink); border: 1px solid var(--line);
   display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px var(--shadow); }
 .map-btn.back { left: 12px; top: calc(12px + var(--safe-t)); }

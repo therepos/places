@@ -55,6 +55,19 @@ def assign(conn, user_id, lat, lng, name_hint):
     return create_destination(conn, user_id, name_hint, lat, lng)
 
 
+def assign_near(conn, user_id, lat, lng, name):
+    """For a place known only to be roughly here: join the destination that covers
+    the area, else one with this name, else start one centred on the area."""
+    d, _ = nearest(conn, user_id, lat, lng)
+    if d:
+        return d["id"]
+    name = (name or "").strip() or "New destination"
+    row = conn.execute(
+        "SELECT id FROM destinations WHERE user_id=? AND lower(name)=lower(?)", (user_id, name)
+    ).fetchone()
+    return row["id"] if row else create_destination(conn, user_id, name, lat, lng)
+
+
 def find_or_create_by_name(conn, user_id, name):
     """For places saved without coordinates: match a destination by name."""
     name = (name or "").strip() or "Unsorted"

@@ -1,21 +1,22 @@
+# Sample stack. The owner's live stack is travel-compose.yml in therepos/docker.
 services:
   travel:
     image: ghcr.io/therepos/travel:latest
+    pull_policy: always
     container_name: travel
     restart: unless-stopped
     ports:
-      - "3050:8000"
+      - "3610:8000"
     volumes:
-      - /mnt/sec/apps/travel/data:/data
+      - ./data:/data
     environment:
-      # Optional. Without it you can still save places from Google Maps links or by name.
+      # Optional. Without it, places are saved from Google Maps links or by name.
       - GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY:-}
       # Sign-up closes after the first account. Set to 1 to let more people register, then remove it.
       - ALLOW_SIGNUP=${ALLOW_SIGNUP:-}
       # Set to 1 if the app is only ever reached over HTTPS and your proxy does not send X-Forwarded-Proto.
       - COOKIE_SECURE=${COOKIE_SECURE:-}
-    # Only needed when Docker itself runs inside an unprivileged LXC container (for example on Proxmox).
-    # Remove both lines on a normal Docker host.
-    security_opt:
-      - apparmor=unconfined
-      - seccomp=unconfined
+    # If Docker itself runs inside an unprivileged LXC container, it may also need:
+    # security_opt:
+    #   - apparmor=unconfined
+    #   - seccomp=unconfined

@@ -1,5 +1,6 @@
 """Google Places client. The API key never leaves this module:
 it is sent in a request header only, and never placed in a URL or a response."""
+import math
 import os
 import re
 from urllib.parse import parse_qs, unquote_plus, urlparse
@@ -227,8 +228,52 @@ def is_maps_url(url):
     return _maps_host(url) is not None
 
 
+FEATURE_ID = re.compile(r"!1s0x([0-9a-f]{8,16}):0x[0-9a-f]+", re.I)
+
+
+def area_of_feature(cell_id):
+    """Rough location of a Google feature id.
+
+    Links shared from the Google Maps phone app carry no coordinates, only an id
+    whose first half is an S2 cell. Its centre is typically within a few kilometres
+    of the place: good enough to pick a destination, never good enough for a pin.
+    """
+    face = cell_id >> 61
+    if face > 5:
+        return None
+    pos_to_ij = ((0, 1, 3, 2), (0, 2, 3, 1), (3, 2, 0, 1), (3, 1, 0, 2))
+    pos_to_orientation = (1, 0, 0, 3)
+    i = j = 0
+    orientation = face & 1
+    for k in range(29, -1, -1):
+        pos = (cell_id >> (2 * k + 1)) & 3
+        ij = pos_to_ij[orientation][pos]
+        i, j = (i << 1) | (ij >> 1), (j << 1) | (ij & 1)
+        orientation ^= pos_to_orientation[pos]
+
+    def st_to_uv(s):
+        return (4 * s * s - 1) / 3 if s >= 0.5 else (1 - 4 * (1 - s) * (1 - s)) / 3
+
+    u, v = st_to_uv((i + 0.5) / (1 << 30)), st_to_uv((j + 0.5) / (1 << 30))
+    x, y, z = ((1, u, v), (-u, 1, v), (-u, -v, 1), (-1, -v, -u), (v, -1, -u), (v, u, -1))[face]
+    return math.degrees(math.atan2(z, math.hypot(x, y))), math.degrees(math.atan2(y, x))
+
+
+def guess_area_name(text):
+    """A starting suggestion for a destination name, from the tail of an address. The user can change it."""
+    for part in reversed([p.strip() for p in (text or "").split(",")]):
+        words = [w for w in part.split() if not any(ch.isdigit() for ch in w)]
+        if words:
+            return " ".join(words)[:80]
+    return ""
+
+
 def parse_maps_url(url):
-    """Pull a name and coordinates out of a full Google Maps URL."""
+    """Pull a name and coordinates out of a full Google Maps URL.
+
+    `lat`/`lng` are exact when the link has them. `near_lat`/`near_lng` are a rough
+    area for links that only carry a feature id.
+    """
     u = urlparse(url)
     qs = parse_qs(u.query)
     name, lat, lng = "", None, None
@@ -250,7 +295,13 @@ def parse_maps_url(url):
         lat = lng = None
     if re.fullmatch(r"-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?", name or ""):
         name = ""
-    return {"name": name[:200], "lat": lat, "lng": lng, "url": url}
+    near = None
+    if lat is None:
+        m = FEATURE_ID.search(url)
+        if m:
+            near = area_of_feature(int(m.group(1), 16))
+    return {"name": name[:200], "lat": lat, "lng": lng, "url": url,
+            "near_lat": near[0] if near else None, "near_lng": near[1] if near else None}
 
 
 async def expand_maps_url(url):

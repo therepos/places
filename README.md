@@ -24,19 +24,23 @@ Screens above use sample data.
 docker compose up -d
 ```
 
-The app listens on port 3050 (see `docker-compose.yml`). Open it and create the first account straight away: until one exists, whoever reaches the server first can claim it. **Sign-up closes after the first account.** To add another person, start the container once with `ALLOW_SIGNUP=1`, let them register, then remove it.
+The app listens on port 3610 (see `docker-compose.yml`). Open it and create the first account straight away: until one exists, whoever reaches the server first can claim it. **Sign-up closes after the first account.** To add another person, start the container once with `ALLOW_SIGNUP=1`, let them register, then remove it.
 
 ### HTTPS is needed for the good parts
 
 Installing the app on a phone, receiving shares from other apps and offline use all require HTTPS. Put the container behind a reverse proxy or tunnel that provides it (Caddy, Nginx Proxy Manager, Tailscale Serve, Cloudflare Tunnel).
 
 - The proxy should send `X-Forwarded-Proto: https` and `X-Forwarded-For`. If it cannot send the first, set `COOKIE_SECURE=1`.
-- Expose only the proxy to the internet, not port 3050. If the proxy runs on the same host, change the port mapping to `127.0.0.1:3050:8000`.
+- Expose only the proxy to the internet, not port 3610. If the proxy runs on the same host, change the port mapping to `127.0.0.1:3610:8000`.
 - Over plain HTTP on your home network the app still works, but the session cookie is not marked Secure.
 
 ### Google lookup (optional)
 
-Without a key you can still save places from Google Maps links, or by name with no map position.
+Without a key you can still save places:
+
+- A Google Maps link copied from a laptop browser saves with its exact position.
+- A link shared from the Google Maps phone app carries no position. It saves under the right destination without a map pin, and Directions opens the original link.
+- Anything else saves by name, with no map position.
 
 With a key, typing a name finds the place with its hours, photos and local-language address.
 
@@ -66,7 +70,7 @@ The key stays on the server. It is sent to Google in a request header only, neve
 - **iPad.** Safari cannot register a web app as a share target. Copy the link, open Travel, tap Add, then Paste.
 - **Laptop.** Paste a link into the box at the top.
 
-A Google Maps link resolves straight to the place. Any other link, image or text waits in the inbox.
+A Google Maps link resolves straight to the place (see "Google lookup" for what a phone link gives without a key). Any other link, image or text waits in the inbox.
 
 ## Upgrading from the previous version
 
