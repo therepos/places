@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { flushSync } from "react-dom";
 import { api } from "./api.js";
 import { outbox, toForm } from "./outbox.js";
+import { navigate } from "./router.jsx";
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -175,6 +176,7 @@ export function AppProvider({ children }) {
       write(USER_KEY, null);
       await outbox.clear();
       clearPrivateCaches();
+      navigate("/", { replace: true }); // the next person to sign in starts at home, not on this page
       setUser(null);
       setData(EMPTY);
       try {
