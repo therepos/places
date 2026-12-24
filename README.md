@@ -10,6 +10,12 @@ A destination is yours: a name, a centre and a radius. A new place joins the nea
 
 Self-hosted. One Docker container, one SQLite file.
 
+![Capture, sort and go on a phone](docs/screens-phone.jpg)
+
+![Destination with map and place panel on a laptop](docs/screens-laptop.jpg)
+
+Screens above use sample data.
+
 ## Run it
 
 ```bash
