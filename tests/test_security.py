@@ -33,7 +33,7 @@ def test_cannot_read_files_outside_the_site(anon, path):
     r = anon.get(path)
     assert "TOP-SECRET" not in r.text
     assert "root:" not in r.text
-    assert r.status_code == 200 and "INDEX" in r.text  # falls back to the app shell
+    assert r.status_code == 404 or "INDEX" in r.text  # refused, or the app shell: never the file
 
 
 def test_database_is_not_downloadable(alice, app_env):
@@ -157,6 +157,7 @@ def test_cross_site_writes_are_refused(alice):
     r = alice.post("/api/inbox", data={"text": "x"}, headers={"Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
     assert alice.delete("/api/places/1", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert alice.post("/api/inbox", data={"text": "x"}, headers={"Sec-Fetch-Site": "same-site"}).status_code == 403  # sibling subdomain
     assert alice.post("/api/inbox", data={"text": "ok"}, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
     assert alice.get("/api/state", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200  # reads carry no risk
 
@@ -200,3 +201,73 @@ def test_unknown_and_known_usernames_fail_alike(alice):
         a = c.post("/api/auth/login", json={"username": "alice", "password": "nope"})
         b = c.post("/api/auth/login", json={"username": "nobody", "password": "nope"})
         assert a.status_code == b.status_code == 401 and a.json() == b.json()
+
+
+def test_other_cookies_on_the_domain_do_not_break_writes(alice):
+    # Real cookie jars hold cookies from other apps on the same host, in shapes strict parsers reject.
+    for name, value in [("pref", "a b"), ("j", '{"a":1}'), ("na[me]", "1")]:
+        alice.cookies.set(name, value)
+    assert alice.get("/api/state").status_code == 200
+    assert alice.post("/api/inbox", data={"text": "still works"}).status_code == 200
+
+
+def test_small_requests_have_a_small_cap(anon, alice):
+    big = "x" * (main.MAX_JSON_BYTES + 100)
+    assert anon.post("/api/auth/login", json={"username": "a", "password": big}).status_code == 413
+    assert anon.post("/api/auth/login", content=b"y" * 200000,
+                     headers={"Content-Type": "multipart/form-data; boundary=B"}).status_code == 413
+    assert alice.patch("/api/places/1", json={"note": big}).status_code == 413
+
+
+def _req(peer, forwarded=None):
+    headers = {"x-forwarded-for": forwarded} if forwarded else {}
+    return type("R", (), {"client": type("C", (), {"host": peer}), "headers": headers})
+
+
+def test_caller_address_behind_a_proxy():
+    # Direct visitor: the peer is the caller, and a header they send is ignored.
+    assert auth.client_ip(_req("8.8.8.8")) == "8.8.8.8"
+    assert auth.client_ip(_req("8.8.8.8", "10.0.0.1")) == "8.8.8.8"
+    # Behind a proxy on a private network: the address the proxy appended last is the caller.
+    assert auth.client_ip(_req("172.18.0.2", "198.51.100.7")) == "198.51.100.7"
+    assert auth.client_ip(_req("172.18.0.2", "1.2.3.4, 198.51.100.7")) == "198.51.100.7"  # a spoofed first hop is ignored
+    assert auth.client_ip(_req("172.18.0.2", "garbage")) == "172.18.0.2"
+    assert auth.client_ip(_req("172.18.0.2")) == "172.18.0.2"
+
+
+def test_wrong_passwords_from_elsewhere_do_not_lock_out_the_owner(alice, monkeypatch):
+    monkeypatch.setattr(auth, "client_ip", lambda request: request.headers.get("x-test-caller", "?"))
+    bad = {"username": "alice", "password": "wrong"}
+    with make_client() as attacker:
+        codes = [attacker.post("/api/auth/login", json=bad, headers={"X-Test-Caller": "203.0.113.9"}).status_code for _ in range(10)]
+        assert codes[-1] == 429
+    with make_client() as owner:
+        ok = owner.post("/api/auth/login", json={"username": "alice", "password": "alice-pass-1"},
+                        headers={"X-Test-Caller": "198.51.100.7"})
+        assert ok.status_code == 200
+
+
+def test_missing_asset_is_a_404_not_the_app_shell(anon):
+    assert anon.get("/assets/gone-123.js").status_code == 404
+    assert anon.get("/icons/nope.png").status_code == 404
+    assert anon.get("/favicon.ico").status_code == 404
+    assert anon.get("/%00").status_code == 200  # odd paths fall back to the shell without an error
+
+
+def test_ownerless_rows_do_not_crash_or_get_filed_when_there_are_several_accounts(app_env):
+    import os, sqlite3
+    from db import init_db
+    from test_app import OLD_SCHEMA
+    path = os.environ["DB_PATH"]; os.makedirs(os.path.dirname(path))
+    conn = sqlite3.connect(path); conn.executescript(OLD_SCHEMA)
+    for u in ("a", "b"):
+        conn.execute("INSERT INTO users (username,password,created) VALUES (?,?,?)", (u, "x:y", "2025-01-01"))
+    conn.execute("INSERT INTO places (user_id,name,lat,lng,saved) VALUES (NULL,'No owner',1,1,'2025-01-01')")
+    conn.execute("INSERT INTO places (user_id,name,lat,lng,saved) VALUES (0,'Orphan',2,2,'2025-01-01')")
+    conn.execute("INSERT INTO places (user_id,name,lat,lng,city,saved) VALUES (1,'Mine',3,3,'Town','2025-01-01')")
+    conn.commit(); conn.close()
+    init_db()
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT COUNT(*) FROM destinations").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM places WHERE destination_id IS NULL").fetchone()[0] == 2
+    conn.close()

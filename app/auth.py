@@ -1,6 +1,7 @@
 """Accounts and sessions. Every data endpoint depends on current_user."""
 import hashlib
 import hmac
+import ipaddress
 import os
 import secrets
 import time
@@ -107,9 +108,26 @@ _FAILS = {}
 MAX_FAILS, WINDOW_S = 8, 600
 
 
+def client_ip(request):
+    """The caller's address. Behind a reverse proxy the direct peer is the proxy itself,
+    so when the peer is on a private network use the address the proxy appended last."""
+    peer = request.client.host if request.client else ""
+    try:
+        private = ipaddress.ip_address(peer).is_private
+    except ValueError:
+        private = False
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if private and forwarded:
+        last = forwarded.split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(last))
+        except ValueError:
+            pass
+    return peer or "?"
+
+
 def _throttle_key(request, username):
-    host = request.client.host if request.client else "?"
-    return f"{host}|{username}"
+    return f"{client_ip(request)}|{username}"
 
 
 def _check_throttle(key):

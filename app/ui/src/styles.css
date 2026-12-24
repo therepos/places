@@ -241,7 +241,8 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .facts .open { color: var(--ok); } .facts .closed { color: var(--soft); }
 .google { font-size: 13px; color: var(--soft); padding-top: 14px; }
 .google a { color: var(--acc); font-weight: 600; }
-.app-mark { width: 34px; height: 34px; border-radius: 9px; color: #fff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+.app-mark { width: 34px; height: 34px; border-radius: 9px; color: #fff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; background: #555; }
+.app-mark.google { background: #1a73e8; } .app-mark.amap { background: #0a8f63; }
 
 /* ── sheets ─────────────────────────────────── */
 .sheet-wrap { position: fixed; inset: 0; background: rgba(20, 15, 8, .45); z-index: 3000; display: flex; align-items: flex-end; justify-content: center; animation: fade .15s; }

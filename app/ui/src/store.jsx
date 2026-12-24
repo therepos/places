@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api } from "./api.js";
-import { outbox, toForm } from "./outbox.js";
+import { CLAIM_MS, outbox, toForm } from "./outbox.js";
 import { navigate } from "./router.jsx";
 
 const Ctx = createContext(null);
@@ -80,6 +80,7 @@ export function AppProvider({ children }) {
     let sent = 0;
     try {
       for (const entry of await outbox.all()) {
+        if (entry.claimed && Date.now() - entry.claimed < CLAIM_MS) continue; // another screen is sending it
         try {
           await api("/inbox", { method: "POST", form: toForm(entry) });
           await outbox.remove(entry.id);
@@ -171,7 +172,13 @@ export function AppProvider({ children }) {
     signOut: async () => {
       try {
         await api("/auth/logout", { method: "POST" });
-      } catch { /* sign out locally regardless */ }
+      } catch (e) {
+        if (e.status === 0) {
+          // The session lives on the server. Pretending to sign out would leave this device signed in.
+          notify("You are offline. Connect to the internet to sign out of this device.");
+          return;
+        }
+      }
       if (user) write(stateKey(user.id), null);
       write(USER_KEY, null);
       await outbox.clear();

@@ -7,9 +7,9 @@ import Photo from "../components/Photo.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
 
 const MAP_APPS = [
-  { key: "google", label: "Google Maps", hint: "Best outside mainland China", mark: "G", color: "#1a73e8" },
-  { key: "amap", label: "Amap 高德地图", hint: "Works in mainland China", mark: "高", color: "#0aa06e" },
-  { key: "apple", label: "Apple Maps", hint: "On iPad and iPhone", mark: "A", color: "#555" },
+  { key: "google", label: "Google Maps", hint: "Best outside mainland China", mark: "G" },
+  { key: "amap", label: "Amap 高德地图", hint: "Works in mainland China", mark: "高" },
+  { key: "apple", label: "Apple Maps", hint: "On iPad and iPhone", mark: "A" },
 ];
 
 export default function PlaceView({ place, panel = false, onClose }) {
@@ -140,7 +140,7 @@ export default function PlaceView({ place, panel = false, onClose }) {
           {MAP_APPS.map((a) => (
             <Option key={a.key} href={directionsUrl(a.key, place)} onClick={() => chooseApp(a.key)} label={a.label}
               hint={dest?.maps_app === a.key ? "Used for this destination" : a.hint}
-              icon={<span className="app-mark" style={{ background: a.color }}>{a.mark}</span>} />
+              icon={<span className={`app-mark ${a.key}`}>{a.mark}</span>} />
           ))}
           <Option icon="copy" label={place.local_address ? "Copy local address" : "Copy address"} hint="Paste into any app, or show a driver" onClick={() => { setSheet(null); copy(); }} />
           <p className="sheet-note">Your choice is remembered for {dest?.name || "this destination"}.</p>

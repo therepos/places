@@ -75,10 +75,10 @@ export default function Settings() {
           e.target.value = "";
           if (!picked) return;
           const res = await app.importBackup(picked);
-          if (res) app.notify(`Restored ${res.imported} ${res.imported === 1 ? "place" : "places"}${res.skipped ? `, skipped ${res.skipped} already here` : ""}`);
+          if (res) app.notify(`Restored ${res.imported} ${res.imported === 1 ? "place" : "places"}${res.inbox ? ` and ${res.inbox} inbox ${res.inbox === 1 ? "item" : "items"}` : ""}${res.skipped ? `, skipped ${res.skipped} already here` : ""}`);
         }} />
         <button className="card link" onClick={() => file.current.click()}><span><Icon name="upload" /> Restore from a backup</span><Icon name="chevron" size={16} /></button>
-        <p className="hint">Restoring adds places you do not have yet. Nothing is overwritten. Backups from the previous version work too.</p>
+        <p className="hint">Restoring adds places you do not have yet. Nothing is overwritten. Backups from the previous version work too. Screenshots in the inbox are not part of a backup.</p>
       </section>
     </div>
   );

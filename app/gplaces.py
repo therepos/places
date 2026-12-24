@@ -65,9 +65,10 @@ async def _request(method, url, **kw):
     if not configured():
         raise GoogleError("Google lookup is not configured")
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
+        # No redirects: this request carries the key, and it must only ever reach places.googleapis.com.
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
             resp = await client.request(method, url, **kw)
-    except httpx.RequestError:
+    except (httpx.RequestError, httpx.InvalidURL):
         raise GoogleError("Could not reach Google")
     if resp.status_code != 200:
         raise GoogleError(f"Google returned {resp.status_code}")
@@ -180,9 +181,24 @@ async def photo(photo_name, width):
     if not PHOTO_NAME.match(photo_name or ""):
         raise GoogleError("Invalid photo")
     width = max(100, min(int(width), 1600))
-    resp = await _request("GET", f"{BASE}/{photo_name}/media", params={"maxWidthPx": width}, headers=_headers())
-    ctype = resp.headers.get("content-type", "image/jpeg").split(";")[0]
-    if not ctype.startswith("image/"):
+    # Step 1, with the key: ask where the image lives instead of being redirected to it.
+    meta = await _request("GET", f"{BASE}/{photo_name}/media",
+                          params={"maxWidthPx": width, "skipHttpRedirect": "true"}, headers=_headers())
+    try:
+        uri = meta.json().get("photoUri", "")
+    except ValueError:
+        uri = ""
+    host = (urlparse(uri).hostname or "").lower()
+    if not uri.startswith("https://") or not host.endswith((".googleusercontent.com", ".google.com", ".ggpht.com")):
+        raise GoogleError("Unexpected photo response")
+    # Step 2, without the key: fetch the image itself.
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
+            resp = await client.get(uri)
+    except (httpx.RequestError, httpx.InvalidURL):
+        raise GoogleError("Could not reach Google")
+    ctype = resp.headers.get("content-type", "").split(";")[0]
+    if resp.status_code != 200 or not ctype.startswith("image/"):
         raise GoogleError("Unexpected photo response")
     return resp.content, ctype
 
@@ -248,7 +264,7 @@ async def expand_maps_url(url):
         try:
             async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
                 resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
-        except httpx.RequestError:
+        except (httpx.RequestError, httpx.InvalidURL, ValueError):
             return None
         nxt = resp.headers.get("location")
         if resp.status_code not in (301, 302, 303, 307, 308) or not nxt:

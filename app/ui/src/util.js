@@ -19,7 +19,15 @@ function clock(hour, minute) {
 
 /** Open or closed right now at the place, from stored opening periods. Null when unknown. */
 export function openState(place, now = Date.now()) {
-  const periods = place.periods || [];
+  try {
+    return computeOpenState(place, now);
+  } catch {
+    return null; // odd data must never take the screen down
+  }
+}
+
+function computeOpenState(place, now) {
+  const periods = Array.isArray(place.periods) ? place.periods : [];
   if (!periods.length || place.utc_offset == null) return null;
   if (periods.length === 1 && periods[0].open && !periods[0].close) return { open: true, label: "Open 24 hours" };
   const local = new Date(now + place.utc_offset * 60000);
@@ -42,7 +50,7 @@ export function openState(place, now = Date.now()) {
 }
 
 export function todayHours(place, now = Date.now()) {
-  if (!place.hours?.length) return "";
+  if (!Array.isArray(place.hours) || !place.hours.length || place.hours.some((h) => typeof h !== "string")) return "";
   const offset = place.utc_offset ?? -new Date().getTimezoneOffset();
   const day = new Date(now + offset * 60000).getUTCDay(); // 0 = Sunday
   const line = place.hours[(day + 6) % 7] || place.hours[0]; // Google lists Monday first

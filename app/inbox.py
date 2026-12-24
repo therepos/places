@@ -54,9 +54,17 @@ def normalise(url, title, text):
     return url[:2000], title[:300]
 
 
-async def add_item(user_id, url="", title="", text="", words="", file: Optional[UploadFile] = None):
+CLIENT_KEY = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+async def add_item(user_id, url="", title="", text="", words="", file: Optional[UploadFile] = None, client_key=""):
     url, title = normalise(url, title, text)
+    client_key = client_key if CLIENT_KEY.match(client_key or "") else ""
     with db() as conn:
+        if client_key:  # the same capture sent twice (a retry, a second tab) is stored once
+            seen = conn.execute("SELECT * FROM inbox WHERE user_id=? AND client_key=?", (user_id, client_key)).fetchone()
+            if seen:
+                return inbox_out(seen)
         if conn.execute("SELECT COUNT(*) FROM inbox WHERE user_id=? AND done=0", (user_id,)).fetchone()[0] >= MAX_OPEN_ITEMS:
             raise HTTPException(409, "Your inbox is full. Sort or delete some items first.")
     image_name = image_type = ""
@@ -75,8 +83,8 @@ async def add_item(user_id, url="", title="", text="", words="", file: Optional[
         raise HTTPException(400, "Nothing to save")
     with db() as conn:
         cur = conn.execute(
-            "INSERT INTO inbox (user_id,kind,url,title,words,image,image_type,created) VALUES (?,?,?,?,?,?,?,?)",
-            (user_id, kind, url, title, words.strip()[:1000], image_name, image_type or "", today()),
+            "INSERT INTO inbox (user_id,kind,url,title,words,image,image_type,created,client_key) VALUES (?,?,?,?,?,?,?,?,?)",
+            (user_id, kind, url, title, words.strip()[:1000], image_name, image_type or "", today(), client_key),
         )
         return inbox_out(conn.execute("SELECT * FROM inbox WHERE id=?", (cur.lastrowid,)).fetchone())
 
@@ -90,8 +98,8 @@ def _own(conn, user, item_id):
 
 @router.post("")
 async def create(url: str = Form(""), title: str = Form(""), text: str = Form(""), words: str = Form(""),
-                 file: Optional[UploadFile] = File(None), user=Depends(current_user)):
-    return {"item": await add_item(user["id"], url, title, text, words, file)}
+                 client_key: str = Form(""), file: Optional[UploadFile] = File(None), user=Depends(current_user)):
+    return {"item": await add_item(user["id"], url, title, text, words, file, client_key)}
 
 
 class ItemPatch(BaseModel):
@@ -105,9 +113,13 @@ def update(item_id: int, body: ItemPatch, user=Depends(current_user)):
         _own(conn, user, item_id)
         if body.words is not None:
             conn.execute("UPDATE inbox SET words=? WHERE id=?", (body.words.strip(), item_id))
-        if body.done is not None:
-            conn.execute("UPDATE inbox SET done=? WHERE id=?", (1 if body.done else 0, item_id))
-        return {"item": inbox_out(conn.execute("SELECT * FROM inbox WHERE id=?", (item_id,)).fetchone())}
+        row = conn.execute("SELECT * FROM inbox WHERE id=?", (item_id,)).fetchone()
+        if body.done:
+            # Sorted: the places keep the link and the words, so the item and its image can go.
+            conn.execute("DELETE FROM inbox WHERE id=?", (item_id,))
+    if body.done and row["image"]:
+        (upload_dir() / row["image"]).unlink(missing_ok=True)
+    return {"item": {**inbox_out(row), "done": bool(body.done)}}
 
 
 @router.delete("/{item_id}")

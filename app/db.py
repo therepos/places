@@ -99,6 +99,8 @@ def init_db():
         for col, typedef in PLACE_COLUMNS:
             if col not in have:
                 conn.execute(f"ALTER TABLE places ADD COLUMN {col} {typedef}")
+        if "client_key" not in _columns(conn, "inbox"):
+            conn.execute("ALTER TABLE inbox ADD COLUMN client_key TEXT DEFAULT ''")
         conn.execute("CREATE INDEX IF NOT EXISTS places_user ON places(user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS inbox_user ON inbox(user_id)")
         migrated = _migrate_legacy(conn, have)
@@ -123,9 +125,10 @@ def _migrate_legacy(conn, old_place_columns):
 
     # Imports used to land on user 0, invisible to their owner. With a single
     # account there is no doubt whose they are.
+    conn.execute("UPDATE places SET user_id=0 WHERE user_id IS NULL")
     users = conn.execute("SELECT id FROM users").fetchall()
     if len(users) == 1:
-        conn.execute("UPDATE places SET user_id=? WHERE user_id=0 OR user_id IS NULL", (users[0]["id"],))
+        conn.execute("UPDATE places SET user_id=? WHERE user_id=0", (users[0]["id"],))
 
     if "notes" in old_place_columns:
         conn.execute("UPDATE places SET note=notes WHERE (note IS NULL OR note='') AND notes IS NOT NULL AND notes!=''")
@@ -144,8 +147,10 @@ def _migrate_legacy(conn, old_place_columns):
 
     # File every existing place under a destination, oldest first, by distance.
     touched = set()
+    # Rows still ownerless (several accounts, so no way to tell whose they are) are left
+    # untouched rather than filed under a destination nobody can open.
     rows = conn.execute(
-        "SELECT id, user_id, lat, lng, city, country FROM places WHERE destination_id IS NULL ORDER BY id"
+        "SELECT id, user_id, lat, lng, city, country FROM places WHERE destination_id IS NULL AND user_id>0 ORDER BY id"
     ).fetchall()
     for p in rows:
         hint = p["city"] or p["country"] or "Unsorted"

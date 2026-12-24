@@ -1,13 +1,13 @@
 """Travel: capture places in a hurry, sort them later, open a destination when you go."""
 import os
 from contextlib import asynccontextmanager
-from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.requests import cookie_parser
 
 import auth
 import inbox
@@ -44,7 +44,8 @@ CSP = "; ".join([
 ])
 
 
-MAX_BODY_BYTES = 25 * 1024 * 1024
+MAX_BODY_BYTES = 25 * 1024 * 1024  # uploads: images and backups
+MAX_JSON_BYTES = 64 * 1024         # everything else is a small JSON document
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -74,22 +75,22 @@ class Guard:
                         "headers": [(b"content-type", b"application/json"), (b"cache-control", b"no-store"), *extra]})
             await send({"type": "http.response.body", "body": body})
 
-        if headers.get("sec-fetch-site") == "cross-site" and path != "/share":
+        # Browsers label where a request came from. Only this site itself, or a direct
+        # user action such as a share, may write. A sibling subdomain may not.
+        if headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none") and path != "/share":
             return await reply(403, b'{"detail":"Cross-site request refused"}')
+        is_upload = headers.get("content-type", "").startswith("multipart/form-data") and not path.startswith("/api/auth/")
+        limit = MAX_BODY_BYTES if is_upload else MAX_JSON_BYTES
         try:
-            if int(headers.get("content-length", "0")) > MAX_BODY_BYTES:
+            if int(headers.get("content-length", "0")) > limit:
                 return await reply(413, b'{"detail":"Request is too large"}')
         except ValueError:
             return await reply(400, b'{"detail":"Bad request"}')
 
         needs_user = path == "/share" or (path.startswith("/api/") and not path.startswith("/api/auth/"))
         if needs_user:
-            cookie = SimpleCookie()
-            try:
-                cookie.load(headers.get("cookie", ""))
-            except Exception:
-                pass
-            token = cookie[auth.COOKIE].value if auth.COOKIE in cookie else None
+            # Same parser the routes use, so both always agree on who is signed in.
+            token = cookie_parser(headers.get("cookie", "")).get(auth.COOKIE)
             if not auth.user_from_token(token):
                 if path == "/share":
                     return await reply(303, extra=[(b"location", b"/")])
@@ -105,7 +106,7 @@ class Guard:
             message = await receive()
             if message["type"] == "http.request":
                 seen += len(message.get("body", b""))
-                if seen > MAX_BODY_BYTES:
+                if seen > limit:
                     over = True
                     raise BodyTooLarge()
             return message
@@ -181,11 +182,18 @@ def frontend(full_path: str):
     """Serve the built app. A request can never resolve to a file outside STATIC_DIR."""
     index = STATIC_DIR / "index.html"
     if full_path:
-        target = (STATIC_DIR / full_path).resolve()
-        if target.is_relative_to(STATIC_DIR) and target.is_file():
+        try:
+            target = (STATIC_DIR / full_path).resolve()
+            found = target.is_relative_to(STATIC_DIR) and target.is_file()
+        except (ValueError, OSError):  # for example a NUL byte in the path
+            found = False
+        if found:
             if full_path.startswith("assets/"):
                 return FileResponse(target, headers={"Cache-Control": "public, max-age=31536000, immutable"})
             return FileResponse(target, headers=NO_CACHE)
+        # A missing file must not be answered with the app shell, or it would be cached as that file.
+        if full_path.startswith(("assets/", "icons/")) or "." in full_path.rsplit("/", 1)[-1]:
+            raise HTTPException(404, "Not found")
     if not index.is_file():
         raise HTTPException(404, "Frontend is not built")
     return FileResponse(index, headers=NO_CACHE)

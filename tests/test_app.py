@@ -118,10 +118,73 @@ def test_inbox_capture_and_resolve(alice, fake_google):
     assert len(alice.get("/api/state").json()["inbox"]) == 3
     alice.patch(f"/api/inbox/{item['id']}", json={"done": True})
     assert len(alice.get("/api/state").json()["inbox"]) == 2
-    path = [f for f in os.listdir(os.path.join(os.path.dirname(os.environ["DB_PATH"]), "uploads"))]
-    assert len(path) == 1
-    alice.delete(f"/api/inbox/{img['id']}")
-    assert os.listdir(os.path.join(os.path.dirname(os.environ["DB_PATH"]), "uploads")) == []
+    uploads = os.path.join(os.path.dirname(os.environ["DB_PATH"]), "uploads")
+    assert len(os.listdir(uploads)) == 1
+    # Marking an item as sorted removes it and its image for good.
+    assert alice.patch(f"/api/inbox/{img['id']}", json={"done": True}).json()["item"]["done"] is True
+    assert os.listdir(uploads) == []
+    assert alice.patch(f"/api/inbox/{img['id']}", json={"done": True}).status_code == 404
+
+
+def test_a_capture_sent_twice_is_stored_once(alice):
+    key = "0b6c1d3e-7a2f-4c55-9d10-aa11bb22cc33"
+    a = alice.post("/api/inbox", data={"url": "https://instagram.com/p/x", "client_key": key}).json()["item"]
+    b = alice.post("/api/inbox", data={"url": "https://instagram.com/p/x", "client_key": key}).json()["item"]
+    assert a["id"] == b["id"] and len(alice.get("/api/state").json()["inbox"]) == 1
+    alice.post("/api/inbox", data={"url": "https://instagram.com/p/x"})  # no key: a deliberate second save
+    assert len(alice.get("/api/state").json()["inbox"]) == 2
+
+
+def test_a_hand_filed_place_does_not_move_the_centre(alice, fake_google):
+    tokyo = _save(alice, "gid_afuri_000004")["destination"]
+    before = alice.get("/api/state").json()["destinations"][0]
+    far = alice.post("/api/places", json={"name": "Kyoto café", "lat": 35.0116, "lng": 135.7681,
+                                          "destination_id": tokyo["id"]}).json()
+    assert far["place"]["destination_id"] == tokyo["id"]
+    after = next(d for d in alice.get("/api/state").json()["destinations"] if d["id"] == tokyo["id"])
+    assert (after["lat"], after["lng"]) == (before["lat"], before["lng"])
+    # The next Tokyo place still joins Tokyo instead of starting a second one.
+    r = alice.post("/api/places", json={"name": "Nezu Museum", "lat": 35.6622, "lng": 139.7170}).json()
+    assert r["place"]["destination_id"] == tokyo["id"]
+    assert len(alice.get("/api/state").json()["destinations"]) == 1
+
+
+def test_restore_rebuilds_destinations_and_inbox(alice, bob, fake_google):
+    tokyo = _save(alice, "gid_afuri_000004")["destination"]
+    kyoto = alice.post("/api/places", json={"name": "Kyoto café", "lat": 35.0116, "lng": 135.7681,
+                                            "destination_name": "Kyoto"}).json()
+    assert kyoto["destination"]["name"] == "Kyoto"
+    alice.patch(f"/api/destinations/{kyoto['destination']['id']}", json={"radius_km": 15, "maps_app": "apple"})
+    moved = alice.post("/api/places", json={"name": "Day trip", "lat": 35.30, "lng": 139.50}).json()["place"]
+    alice.patch(f"/api/places/{moved['id']}", json={"destination_id": kyoto["destination"]["id"]})
+    alice.post("/api/inbox", data={"url": "https://instagram.com/p/x", "words": "matcha"})
+
+    backup = alice.get("/api/export").content
+    r = bob.post("/api/import", files={"file": ("b.json", backup, "application/json")}).json()
+    assert r == {"imported": 3, "skipped": 0, "inbox": 1}
+    theirs = bob.get("/api/state").json()
+    dests = {d["name"]: d for d in theirs["destinations"]}
+    assert sorted(dests) == ["Kyoto", "Tokyo"]
+    assert dests["Kyoto"]["radius_km"] == 15 and dests["Kyoto"]["maps_app"] == "apple"
+    by_name = {p["name"]: p for p in theirs["places"]}
+    assert by_name["Day trip"]["destination_id"] == dests["Kyoto"]["id"]  # hand-filed membership survives
+    assert theirs["inbox"][0]["words"] == "matcha"
+    again = bob.post("/api/import", files={"file": ("b.json", backup, "application/json")}).json()
+    assert again == {"imported": 0, "skipped": 3, "inbox": 0}
+
+
+def test_a_malformed_backup_cannot_break_the_app(alice):
+    bad = {"version": 2, "destinations": ["x", {"name": "D", "radius_km": "NaN", "lat": "abc"}], "inbox": ["x", {"url": "javascript:1"}],
+           "places": [{"name": "Odd", "lat": 10, "lng": 10, "hours": {"a": 1}, "periods": [1, {"open": "x"}, {"open": {"day": 9}},
+                       {"open": {"day": 1, "hour": 9, "minute": 0}, "close": {"day": 1, "hour": 99}}],
+                       "rating": "NaN", "rating_count": float("inf"), "utc_offset": "x", "photos": ["https://evil/x?key=1", 5],
+                       "destination": "D"}]}
+    body = json.dumps(bad).replace("Infinity", "1e999").encode()
+    r = alice.post("/api/import", files={"file": ("b.json", body, "application/json")})
+    assert r.status_code == 200 and r.json()["imported"] == 1
+    p = alice.get("/api/state").json()["places"][0]
+    assert p["hours"] == [] and p["rating"] == 0 and p["rating_count"] == 0 and p["utc_offset"] is None and p["photo_count"] == 0
+    assert p["periods"] == [{"open": {"day": 1, "hour": 9, "minute": 0}}]
 
 
 def test_share_target_fallback(alice, anon):
@@ -169,14 +232,14 @@ def test_backup_round_trip_stays_with_its_owner(alice, bob, fake_google):
     assert "attachment" in backup.headers["content-disposition"]
 
     r = bob.post("/api/import", files={"file": ("b.json", backup.content, "application/json")}).json()
-    assert r == {"imported": 3, "skipped": 0}
+    assert r == {"imported": 3, "skipped": 0, "inbox": 0}
     theirs = bob.get("/api/state").json()
     assert sorted(d["name"] for d in theirs["destinations"]) == ["Shanghai", "Tokyo"]
     assert next(p for p in theirs["places"] if p["name"] == "Fu He Hui")["note"] == "book ahead"
     assert len(alice.get("/api/state").json()["places"]) == 3  # untouched
 
     again = bob.post("/api/import", files={"file": ("b.json", backup.content, "application/json")}).json()
-    assert again == {"imported": 0, "skipped": 3}
+    assert again == {"imported": 0, "skipped": 3, "inbox": 0}
     assert bob.post("/api/import", files={"file": ("b.json", b"not json", "application/json")}).status_code == 400
 
 
@@ -189,7 +252,7 @@ def test_import_of_a_pre_redesign_backup(alice):
         {"nonsense": True},
     ], "routes": [{"name": "x", "stops": [1]}]}
     r = alice.post("/api/import", files={"file": ("old.json", json.dumps(old).encode(), "application/json")}).json()
-    assert r == {"imported": 2, "skipped": 1}
+    assert r == {"imported": 2, "skipped": 1, "inbox": 0}
     state = alice.get("/api/state").json()
     assert [d["name"] for d in state["destinations"]] == ["Bangkok"]
     jay = next(p for p in state["places"] if p["name"] == "Jay Fai")

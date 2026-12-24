@@ -31,7 +31,7 @@ async function queueShare(request) {
   const file = form.get("file");
   const entry = {
     url: String(form.get("url") || ""), title: String(form.get("title") || ""), text: String(form.get("text") || ""),
-    words: "", created: Date.now(),
+    words: "", created: Date.now(), key: self.crypto.randomUUID(),
     file: file && typeof file !== "string" && file.size ? file : null,
   };
   const db = await openDb();
@@ -85,4 +85,17 @@ self.addEventListener("fetch", (event) => {
   if (/^\/api\/(places\/\d+\/photo|inbox\/\d+\/image)$/.test(url.pathname)) {
     event.respondWith(cacheFirst(PHOTOS, req).catch(() => new Response("", { status: 504 })));
   }
+});
+
+// The page tells us which files it loaded before this worker took control,
+// so the app can open offline from the very first visit.
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || data.type !== "precache" || !Array.isArray(data.urls)) return;
+  const urls = data.urls.filter((u) => typeof u === "string" && (u.startsWith("/assets/") || u.startsWith("/icons/")));
+  event.waitUntil(
+    caches.open(SHELL).then((cache) =>
+      Promise.all(urls.map((u) => cache.match(u).then((hit) => hit || cache.add(u).catch(() => {}))))
+    )
+  );
 });

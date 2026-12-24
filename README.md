@@ -22,11 +22,15 @@ Screens above use sample data.
 docker compose up -d
 ```
 
-The app listens on port 3050 (see `docker-compose.yml`). Open it and create the first account. **Sign-up closes after the first account.** To add another person, start the container once with `ALLOW_SIGNUP=1`, let them register, then remove it.
+The app listens on port 3050 (see `docker-compose.yml`). Open it and create the first account straight away: until one exists, whoever reaches the server first can claim it. **Sign-up closes after the first account.** To add another person, start the container once with `ALLOW_SIGNUP=1`, let them register, then remove it.
 
 ### HTTPS is needed for the good parts
 
-Installing the app on a phone, receiving shares from other apps and offline use all require HTTPS. Put the container behind a reverse proxy or tunnel that provides it (Caddy, Nginx Proxy Manager, Tailscale Serve, Cloudflare Tunnel). The proxy should send `X-Forwarded-Proto: https`; if it cannot, set `COOKIE_SECURE=1`.
+Installing the app on a phone, receiving shares from other apps and offline use all require HTTPS. Put the container behind a reverse proxy or tunnel that provides it (Caddy, Nginx Proxy Manager, Tailscale Serve, Cloudflare Tunnel).
+
+- The proxy should send `X-Forwarded-Proto: https` and `X-Forwarded-For`. If it cannot send the first, set `COOKIE_SECURE=1`.
+- Expose only the proxy to the internet, not port 3050. If the proxy runs on the same host, change the port mapping to `127.0.0.1:3050:8000`.
+- Over plain HTTP on your home network the app still works, but the session cookie is not marked Secure.
 
 ### Google lookup (optional)
 
@@ -101,7 +105,9 @@ docs/          design review and mock that led to this version
 
 ## Data and backup
 
-Everything is in the `/data` volume: `travel.db` and `uploads/`. Settings has "Download a backup", a JSON file of your places and inbox. Each destination can also be downloaded as KML for Google My Maps.
+Everything is in the `/data` volume: `travel.db` and `uploads/`. Copy that folder for a complete backup.
+
+Settings has "Download a backup", a JSON file of your destinations, places and inbox text. It does not include inbox screenshots. Restoring adds what is missing and never overwrites. Each destination can also be downloaded as KML for Google My Maps.
 
 ## License
 

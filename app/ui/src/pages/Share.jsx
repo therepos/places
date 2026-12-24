@@ -26,21 +26,29 @@ export default function Share({ query }) {
       const entries = await outbox.all();
       const entry = entries[entries.length - 1];
       if (!entry) return setPhase("none");
+      live.current.entry = entry;
       setShown({ title: entry.title || entry.text, url: entry.url, image: entry.file ? URL.createObjectURL(entry.file) : "" });
-      // Take it out of the queue while we send it, so a background sync cannot send it twice.
-      await outbox.remove(entry.id);
+      // Keep it in the queue until the server confirms. Mark it as being sent so a
+      // background sync does not send it at the same moment.
+      await outbox.put({ ...entry, claimed: Date.now() });
       try {
         const res = await api("/inbox", { method: "POST", form: toForm(entry) });
+        await outbox.remove(entry.id);
         live.current.serverId = res.item.id;
+        live.current.entry = null;
         setShown({ title: res.item.title, url: res.item.url, image: res.item.has_image ? `/api/inbox/${res.item.id}/image` : "" });
         setPhase("saved");
         app.flushOutbox().then(() => app.refresh());
       } catch (e) {
-        if (e.status === 0 || e.status === 401) {
-          const { id, ...rest } = entry;
-          live.current.entry = { ...rest, id: await outbox.add(rest) };
+        if ([400, 413, 415].includes(e.status)) { // the server will never accept this one
+          await outbox.remove(entry.id);
+          live.current.entry = null;
+          app.notify(e.message);
+          setPhase("none");
+        } else { // offline, signed out, or the server is busy: it stays queued and is retried
+          await outbox.put({ ...entry, claimed: 0 });
           setPhase("queued");
-        } else { app.notify(e.message); setPhase("none"); }
+        }
       }
       app.setPending((await outbox.all()).length);
     })();
@@ -58,7 +66,7 @@ export default function Share({ query }) {
     if (serverId) {
       fetch(`/api/inbox/${serverId}`, { method: "PATCH", keepalive: true, credentials: "same-origin",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ words: text }) }).catch(() => {});
-    } else if (entry) outbox.put({ ...entry, words: text });
+    } else if (entry) outbox.put({ ...entry, claimed: 0, words: text });
   };
   // People leave with the system back button, so save the words whenever the page is hidden.
   useEffect(() => {
@@ -85,7 +93,7 @@ export default function Share({ query }) {
     <main className="share">
       <div className={`tick${phase === "queued" ? " wait" : ""}`}><Icon name={phase === "queued" ? "cloudOff" : "check"} size={26} /></div>
       <h1>{phase === "queued" ? "Saved on this device" : "Saved to inbox"}</h1>
-      <p>{phase === "queued" ? "You are offline. It will reach your inbox when you are back online." : "Sort it later. Press back to return to where you were."}</p>
+      <p>{phase === "queued" ? "It could not reach the server just now. It will arrive in your inbox once you are connected." : "Sort it later. Press back to return to where you were."}</p>
 
       {view && (view.title || view.url || view.image) && (
         <div className="link-card">

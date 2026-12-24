@@ -65,11 +65,18 @@ def find_or_create_by_name(conn, user_id, name):
 
 
 def recentre(conn, dest_id):
-    """Keep the centre at the middle of the located places it holds."""
-    row = conn.execute(
-        "SELECT AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS n FROM places "
-        "WHERE destination_id=? AND located=1",
-        (dest_id,),
-    ).fetchone()
-    if row and row["n"]:
+    """Keep the centre at the middle of the places that joined by distance.
+
+    Places the user filed here by hand are left out: a Kyoto café moved into "Tokyo"
+    must not pull Tokyo's centre towards Kyoto. A destination with no centre yet
+    takes one from whatever located places it has.
+    """
+    query = "SELECT AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS n FROM places WHERE destination_id=? AND located=1"
+    row = conn.execute(query + " AND dest_manual=0", (dest_id,)).fetchone()
+    if not row["n"]:
+        has_centre = conn.execute("SELECT lat FROM destinations WHERE id=?", (dest_id,)).fetchone()
+        if has_centre and has_centre["lat"] is not None:
+            return
+        row = conn.execute(query, (dest_id,)).fetchone()
+    if row["n"]:
         conn.execute("UPDATE destinations SET lat=?, lng=? WHERE id=?", (row["lat"], row["lng"], dest_id))

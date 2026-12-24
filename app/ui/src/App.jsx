@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Component, useEffect, useState } from "react";
 import { AppProvider, useApp } from "./store.jsx";
 import { Link, matchRoute, navigate, useLocation } from "./router.jsx";
 import Icon from "./components/Icon.jsx";
@@ -24,11 +24,31 @@ export function useWide() {
   return wide;
 }
 
+/** If a screen fails to draw, say so and offer a way out instead of a blank page. */
+class ErrorBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="empty" role="alert">
+        <h1>Something went wrong</h1>
+        <p>This screen could not be shown. Your places are safe.</p>
+        <button className="btn" onClick={() => location.assign("/")}>Reload Travel</button>
+      </div>
+    );
+  }
+}
+
 export default function App() {
   return (
-    <AppProvider>
-      <Root />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <Root />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }
 

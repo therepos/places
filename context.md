@@ -16,6 +16,11 @@ Record interesting places in a hurry, then see them by destination when planning
 5. Refreshing a place from Google never changes its name, note or destination.
 6. No inline styles in components. Tokens and all styles live in `app/ui/src/styles.css`.
 7. Interactive things are `<button>` or `<a>`, with an accessible name.
+8. `main.Guard` runs before any body is read. It must use the same cookie parser as the routes, refuse writes a browser does not label same-origin, turn away signed-out uploads, and cap body size.
+9. Keyed requests to Google never follow redirects. Photos are fetched in two steps so the key is not sent to the image host.
+10. Only places that joined a destination by distance move its centre (`geo.recentre`).
+11. Anything read from a backup file is validated before it is stored (`transfer.py`).
+12. A capture leaves the device queue only after the server confirms it. Each carries a `client_key` so a retry is stored once.
 
 ## Front end
 - `store.jsx` holds all state. It keeps a copy in `localStorage` so the app reads offline, and commits server state with `flushSync` so navigation right after a save sees the new data.
