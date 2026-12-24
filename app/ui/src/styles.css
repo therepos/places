@@ -1,8 +1,8 @@
 /* Travel design tokens and styles. One file, no inline styles in components. */
 :root {
   --paper: #faf7f2; --card: #fff; --wash: #f3eee6; --line: #e8e2d8;
-  --ink: #1d1b18; --mid: #5f594f; --soft: #857e72;
-  --acc: #c8451f; --acc-bg: #fdeee8; --ok: #0f766e; --ok-bg: #e3f4f1; --danger: #b42318; --blue: #2563eb;
+  --ink: #1d1b18; --mid: #5f594f; --soft: #726b60;
+  --acc: #bd3f1a; --acc-bg: #fdeee8; --ok: #0f766e; --ok-bg: #e3f4f1; --danger: #b42318; --blue: #2563eb;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --radius: 14px;
@@ -176,7 +176,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .pin { width: 28px; height: 28px; border-radius: 50%; background: var(--acc); color: #fff; border: 2.5px solid #fff; font: 700 12.5px var(--sans);
   display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 5px rgba(0, 0, 0, .35); }
 .pin.visited { background: var(--ok); width: 24px; height: 24px; margin: 2px; }
-.pin.selected { box-shadow: 0 0 0 6px rgba(200, 69, 31, .28), 0 1px 5px rgba(0, 0, 0, .35); transform: scale(1.12); }
+.pin.selected { box-shadow: 0 0 0 6px rgba(189, 63, 26, .28), 0 1px 5px rgba(0, 0, 0, .35); transform: scale(1.12); }
 .pin.visited.selected { box-shadow: 0 0 0 6px rgba(15, 118, 110, .28), 0 1px 5px rgba(0, 0, 0, .35); }
 
 .dest-list { padding: 16px 16px calc(40px + var(--safe-b)); }

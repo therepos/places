@@ -114,7 +114,7 @@ export default function Destination({ id, wide, selectedId }) {
 
       {menu === "menu" && (
         <Sheet title={dest.name} onClose={() => setMenu(null)}>
-          <Option icon="note" label="Rename" onClick={() => setMenu("rename")} />
+          <Option icon="note" label="Rename or change reach" hint={`Covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
           {app.data.destinations.length > 1 && (
             <Option icon="move" label="Merge into another destination" hint="Moves every place here, then removes this one" onClick={() => setMenu("merge")} />
           )}
@@ -139,10 +139,19 @@ export default function Destination({ id, wide, selectedId }) {
 function Rename({ dest, onClose }) {
   const app = useApp();
   const [name, setName] = useState(dest.name);
+  const [radius, setRadius] = useState(String(Math.round(dest.radius_km)));
   return (
-    <Sheet title="Rename destination" onClose={onClose}>
-      <form className="form" onSubmit={async (e) => { e.preventDefault(); if (name.trim()) { await app.updateDestination(dest.id, { name: name.trim() }); onClose(); } }}>
+    <Sheet title="Edit destination" onClose={onClose}>
+      <form className="form" onSubmit={async (e) => {
+        e.preventDefault();
+        const km = Math.min(500, Math.max(1, Number(radius) || dest.radius_km));
+        if (name.trim() && (await app.updateDestination(dest.id, { name: name.trim(), radius_km: km }))) onClose();
+      }}>
         <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></label>
+        <label>Reach, in kilometres
+          <input value={radius} onChange={(e) => setRadius(e.target.value)} type="number" inputMode="numeric" min={1} max={500} step={1} required />
+          <small>New places within this distance of the centre are filed here.</small>
+        </label>
         <button className="btn block">Save</button>
       </form>
     </Sheet>
