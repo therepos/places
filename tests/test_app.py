@@ -1,0 +1,269 @@
+import json
+import os
+import sqlite3
+
+import gplaces
+import inbox
+from db import init_db
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+
+
+def _save(client, gid, **extra):
+    r = client.post("/api/places", json={"google_place_id": gid, **extra})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_places_join_the_nearest_destination(alice, fake_google):
+    a = _save(alice, "gid_fuhehui_0001", note="book ahead", source_url="https://instagram.com/p/abc")
+    b = _save(alice, "gid_rockbund_0002")
+    c = _save(alice, "gid_suzhou_00003")   # about 80 km away
+    d = _save(alice, "gid_afuri_000004")
+    assert a["destination"]["name"] == "Shanghai"
+    assert b["place"]["destination_id"] == a["place"]["destination_id"]
+    assert c["destination"]["name"] == "Suzhou"
+    assert d["destination"]["name"] == "Tokyo"
+    assert a["place"]["local_name"] == "福和慧" and a["place"]["note"] == "book ahead"
+    assert a["place"]["source_url"] == "https://instagram.com/p/abc"
+
+    state = alice.get("/api/state").json()
+    assert sorted(x["name"] for x in state["destinations"]) == ["Shanghai", "Suzhou", "Tokyo"]
+    shanghai = next(x for x in state["destinations"] if x["name"] == "Shanghai")
+    assert 31.22 < shanghai["lat"] < 31.24  # centre sits between its two places
+
+    assert _save(alice, "gid_fuhehui_0001")["duplicate"] is True
+    assert len(alice.get("/api/state").json()["places"]) == 4
+
+
+def test_search_shows_where_a_result_would_be_filed(alice, fake_google):
+    _save(alice, "gid_fuhehui_0001")
+    res = alice.get("/api/search?q=rockbund").json()["results"][0]
+    assert res["joins"]["name"] == "Shanghai" and res["joins"]["id"] and res["joins"]["km"] < 10
+    res = alice.get("/api/search?q=afuri").json()["results"][0]
+    assert res["joins"] == {"id": None, "name": "Tokyo", "km": None}
+    assert alice.get("/api/search?q=fu he").json()["results"][0]["saved_id"]
+
+
+def test_search_without_a_key_fails_cleanly(alice):
+    r = alice.get("/api/search?q=anything")
+    assert r.status_code == 503 and "not configured" in r.json()["detail"]
+    assert alice.get("/api/auth/me").json()["google"] is False
+
+
+def test_place_without_google_and_manual_destination(alice):
+    r = alice.post("/api/places", json={"name": "Dumpling place near the Bund", "destination_name": "Shanghai"}).json()
+    assert r["place"]["located"] is False and r["destination"]["name"] == "Shanghai"
+    r2 = alice.post("/api/places", json={"name": "Wukang Mansion", "lat": 31.2059, "lng": 121.4347,
+                                         "destination_id": r["destination"]["id"]}).json()
+    assert r2["place"]["destination_id"] == r["destination"]["id"] and r2["place"]["located"] is True
+    assert alice.post("/api/places", json={"name": "  "}).status_code == 400
+    assert alice.post("/api/places", json={"name": "x", "lat": 999, "lng": 0}).status_code == 422
+
+
+def test_edit_visit_move_and_delete(alice, fake_google):
+    a = _save(alice, "gid_fuhehui_0001")["place"]
+    t = _save(alice, "gid_afuri_000004")
+    r = alice.patch(f"/api/places/{a['id']}", json={"visited": True, "note": "went, superb", "name": "FHH"}).json()["place"]
+    assert r["visited"] and r["visited_at"] and r["note"] == "went, superb" and r["name"] == "FHH"
+
+    # Refresh updates Google's facts but keeps what the user wrote.
+    r = alice.post(f"/api/places/{a['id']}/refresh").json()["place"]
+    assert r["name"] == "FHH" and r["note"] == "went, superb" and r["destination_id"] == a["destination_id"]
+
+    # Moving the only place out of a destination removes the empty destination.
+    alice.patch(f"/api/places/{a['id']}", json={"destination_id": t["destination"]["id"]})
+    names = [d["name"] for d in alice.get("/api/state").json()["destinations"]]
+    assert names == ["Tokyo"]
+    assert alice.patch(f"/api/places/{a['id']}", json={"source_url": "javascript:alert(1)"}).json()["place"]["source_url"] == ""
+
+    assert alice.delete(f"/api/places/{a['id']}").status_code == 200
+    assert alice.delete(f"/api/places/{t['place']['id']}").status_code == 200
+    assert alice.get("/api/state").json() == {"destinations": [], "places": [], "inbox": []}
+
+
+def test_destination_rename_merge_delete_and_kml(alice, fake_google):
+    sh = _save(alice, "gid_fuhehui_0001")["destination"]
+    sz = _save(alice, "gid_suzhou_00003")["destination"]
+    assert alice.patch(f"/api/destinations/{sh['id']}", json={"name": "上海 & <Shanghai>", "maps_app": "amap"}).status_code == 200
+    assert alice.patch(f"/api/destinations/{sh['id']}", json={"maps_app": "bogus"}).status_code == 422
+    assert alice.delete(f"/api/destinations/{sz['id']}").status_code == 409
+
+    kml = alice.get(f"/api/destinations/{sh['id']}/kml")
+    assert kml.status_code == 200 and "&lt;Shanghai&gt;" in kml.text and "上海" in kml.text
+
+    assert alice.post(f"/api/destinations/{sz['id']}/merge", json={"into": sh["id"]}).status_code == 200
+    state = alice.get("/api/state").json()
+    assert len(state["destinations"]) == 1 and state["destinations"][0]["radius_km"] >= 40
+    assert {p["destination_id"] for p in state["places"]} == {sh["id"]}
+
+
+def test_inbox_capture_and_resolve(alice, fake_google):
+    r = alice.post("/api/inbox", data={"text": "5 hidden cafés https://www.instagram.com/reel/abc/ ", "words": "matcha one"})
+    item = r.json()["item"]
+    assert item["kind"] == "link" and item["url"] == "https://www.instagram.com/reel/abc/"
+    assert item["title"] == "5 hidden cafés" and item["words"] == "matcha one"
+
+    note = alice.post("/api/inbox", data={"text": "Mei said try the dumpling place"}).json()["item"]
+    assert note["kind"] == "text" and note["title"].startswith("Mei said")
+    assert alice.post("/api/inbox", data={}).status_code == 400
+
+    img = alice.post("/api/inbox", data={"words": "rooftop bar"}, files={"file": ("s.png", PNG, "image/png")}).json()["item"]
+    assert img["kind"] == "image" and img["has_image"]
+    got = alice.get(f"/api/inbox/{img['id']}/image")
+    assert got.content == PNG and got.headers["content-type"] == "image/png"
+    bad = alice.post("/api/inbox", files={"file": ("x.png", b"<html><script>alert(1)</script>", "image/png")})
+    assert bad.status_code == 415
+
+    assert len(alice.get("/api/state").json()["inbox"]) == 3
+    alice.patch(f"/api/inbox/{item['id']}", json={"done": True})
+    assert len(alice.get("/api/state").json()["inbox"]) == 2
+    path = [f for f in os.listdir(os.path.join(os.path.dirname(os.environ["DB_PATH"]), "uploads"))]
+    assert len(path) == 1
+    alice.delete(f"/api/inbox/{img['id']}")
+    assert os.listdir(os.path.join(os.path.dirname(os.environ["DB_PATH"]), "uploads")) == []
+
+
+def test_share_target_fallback(alice, anon):
+    r = alice.post("/share", data={"title": "Nice bar", "text": "https://vt.tiktok.com/xyz"})
+    assert r.status_code == 303 and r.headers["location"].startswith("/share?id=")
+    item = alice.get("/api/state").json()["inbox"][0]
+    assert item["url"] == "https://vt.tiktok.com/xyz" and item["title"] == "Nice bar"
+
+
+def test_share_target_when_signed_out(anon):
+    r = anon.post("/share", data={"text": "https://example.com"})
+    assert r.status_code == 303 and r.headers["location"] == "/"
+
+
+def test_normalise_shared_text():
+    assert inbox.normalise("", "", "look https://a.com/x.") == ("https://a.com/x", "look")
+    assert inbox.normalise("https://a.com", "Title", "") == ("https://a.com", "Title")
+    assert inbox.normalise("javascript:alert(1)", "T", "") == ("", "T")
+    assert inbox.normalise("", "", "just words") == ("", "just words")
+
+
+def test_maps_links():
+    full = "https://www.google.com/maps/place/Fu+He+Hui/@31.22,121.42,17z/data=!3d31.2205!4d121.4291"
+    assert gplaces.parse_maps_url(full) == {"name": "Fu He Hui", "lat": 31.2205, "lng": 121.4291, "url": full}
+    assert gplaces.is_maps_url("https://maps.app.goo.gl/AbC123")
+    for bad in ("https://evil.com/maps/place/x", "http://google.com.evil.io/maps", "file:///etc/passwd",
+                "https://169.254.169.254/maps", "https://www.google.com/search?q=maps", "not a url"):
+        assert not gplaces.is_maps_url(bad), bad
+
+
+def test_resolve_link(alice, fake_google):
+    _save(alice, "gid_fuhehui_0001")
+    full = "https://www.google.com/maps/place/Wukang+Mansion/@31.2,121.4,17z/data=!3d31.2059!4d121.4347"
+    r = alice.post("/api/resolve-link", json={"url": full}).json()
+    assert r["kind"] == "maps" and r["name"] == "Wukang Mansion" and r["joins"]["name"] == "Shanghai"
+    assert alice.post("/api/resolve-link", json={"url": "https://instagram.com/p/x"}).json() == {"kind": "other"}
+    assert alice.post("/api/resolve-link", json={"url": "http://169.254.169.254/latest"}).json() == {"kind": "other"}
+
+
+def test_backup_round_trip_stays_with_its_owner(alice, bob, fake_google):
+    _save(alice, "gid_fuhehui_0001", note="book ahead")
+    _save(alice, "gid_afuri_000004")
+    alice.post("/api/places", json={"name": "No coords", "destination_name": "Shanghai"})
+    backup = alice.get("/api/export")
+    assert "attachment" in backup.headers["content-disposition"]
+
+    r = bob.post("/api/import", files={"file": ("b.json", backup.content, "application/json")}).json()
+    assert r == {"imported": 3, "skipped": 0}
+    theirs = bob.get("/api/state").json()
+    assert sorted(d["name"] for d in theirs["destinations"]) == ["Shanghai", "Tokyo"]
+    assert next(p for p in theirs["places"] if p["name"] == "Fu He Hui")["note"] == "book ahead"
+    assert len(alice.get("/api/state").json()["places"]) == 3  # untouched
+
+    again = bob.post("/api/import", files={"file": ("b.json", backup.content, "application/json")}).json()
+    assert again == {"imported": 0, "skipped": 3}
+    assert bob.post("/api/import", files={"file": ("b.json", b"not json", "application/json")}).status_code == 400
+
+
+def test_import_of_a_pre_redesign_backup(alice):
+    old = {"places": [
+        {"name": "Jay Fai", "lat": 13.7527, "lng": 100.5047, "city": "Bangkok", "country": "Thailand",
+         "notes": "crab omelette", "hours": "Mon: 9-5 | Tue: 9-5", "tags": ["must visit"],
+         "photo": "https://places.googleapis.com/v1/places/x/photos/y/media?key=LEAKED", "google_place_id": "old1"},
+        {"name": "Wat Arun", "lat": 13.7437, "lng": 100.4889, "city": "Bangkok", "country": "Thailand"},
+        {"nonsense": True},
+    ], "routes": [{"name": "x", "stops": [1]}]}
+    r = alice.post("/api/import", files={"file": ("old.json", json.dumps(old).encode(), "application/json")}).json()
+    assert r == {"imported": 2, "skipped": 1}
+    state = alice.get("/api/state").json()
+    assert [d["name"] for d in state["destinations"]] == ["Bangkok"]
+    jay = next(p for p in state["places"] if p["name"] == "Jay Fai")
+    assert jay["note"] == "crab omelette" and jay["hours"] == ["Mon: 9-5", "Tue: 9-5"]
+    assert "LEAKED" not in alice.get("/api/export").text
+
+
+OLD_SCHEMA = """
+CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, display_name TEXT DEFAULT '',
+  password TEXT NOT NULL, color TEXT DEFAULT '#1A73E8', created TEXT NOT NULL, email TEXT DEFAULT '', notify_digest INTEGER DEFAULT 0);
+CREATE TABLE sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created TEXT NOT NULL);
+CREATE TABLE places (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER DEFAULT 0, name TEXT NOT NULL,
+  address TEXT DEFAULT '', country TEXT DEFAULT '', city TEXT DEFAULT '', district TEXT DEFAULT '', region TEXT DEFAULT '',
+  lat REAL NOT NULL, lng REAL NOT NULL, photo TEXT DEFAULT '', photos TEXT DEFAULT '[]', tags TEXT DEFAULT '[]',
+  auto_tags TEXT DEFAULT '[]', notes TEXT DEFAULT '', google_place_id TEXT DEFAULT '', google_maps_url TEXT DEFAULT '',
+  phone TEXT DEFAULT '', website TEXT DEFAULT '', rating REAL DEFAULT 0, rating_count INTEGER DEFAULT 0,
+  price_level TEXT DEFAULT '', hours TEXT DEFAULT '', editorial_summary TEXT DEFAULT '', dining TEXT DEFAULT '[]',
+  serves TEXT DEFAULT '[]', amenities TEXT DEFAULT '[]', place_type TEXT DEFAULT '', payment TEXT DEFAULT '[]',
+  reviews TEXT DEFAULT '[]', intent TEXT DEFAULT '', cuisine TEXT DEFAULT '', sub_type TEXT DEFAULT '', saved TEXT NOT NULL);
+CREATE TABLE routes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER DEFAULT 0, name TEXT NOT NULL,
+  stops TEXT DEFAULT '[]', route_url TEXT DEFAULT '', created TEXT NOT NULL, updated TEXT NOT NULL);
+"""
+
+
+def test_existing_database_is_migrated_in_place(app_env):
+    import hashlib
+    from conftest import make_client
+    path = os.environ["DB_PATH"]
+    os.makedirs(os.path.dirname(path))
+    conn = sqlite3.connect(path)
+    conn.executescript(OLD_SCHEMA)
+    pw = "salt1234:" + hashlib.pbkdf2_hmac("sha256", b"oldpw", b"salt1234", 100000).hex()
+    conn.execute("INSERT INTO users (username,display_name,password,created) VALUES ('ryan','Ryan',?,'2025-01-01')", (pw,))
+    conn.execute("INSERT INTO sessions VALUES ('plaintext-token',1,'2025-01-01')")
+    rows = [
+        (1, "Fu He Hui", "Shanghai", "China", 31.2205, 121.4291, "tasting menu",
+         "https://places.googleapis.com/v1/places/AAA/photos/BBB/media?maxWidthPx=800&key=OLD-LEAKED-KEY", "[]"),
+        (1, "Rockbund Art Museum", "Shanghai", "China", 31.2416, 121.4878, "", "", '["places/CCC/photos/DDD"]'),
+        (1, "Nezu Museum", "Minato City", "Japan", 35.6622, 139.7170, "", "", "[]"),
+        (1, "Koffee Mameya", "Shibuya", "Japan", 35.6690, 139.7080, "", "", "[]"),
+        (0, "Imported and lost", "Lisbon", "Portugal", 38.7070, -9.1459, "", "", "[]"),
+    ]
+    for uid, name, city, country, lat, lng, notes, photo, photos in rows:
+        conn.execute("INSERT INTO places (user_id,name,city,country,lat,lng,notes,photo,photos,hours,saved) "
+                     "VALUES (?,?,?,?,?,?,?,?,?,?,'2025-06-01')",
+                     (uid, name, city, country, lat, lng, notes, photo, photos, "Mon: 9-5 | Tue: 9-5"))
+    conn.commit(); conn.close()
+
+    init_db()
+    init_db()  # running twice must change nothing
+
+    with make_client() as c:
+        c.cookies.set("session", "plaintext-token")
+        assert c.get("/api/state").status_code == 401  # old sessions are gone
+        c.cookies.clear()
+        assert c.post("/api/auth/login", json={"username": "ryan", "password": "oldpw"}).status_code == 200
+        state = c.get("/api/state").json()
+
+    by_name = {p["name"]: p for p in state["places"]}
+    dests = {d["id"]: d["name"] for d in state["destinations"]}
+    assert len(by_name) == 5  # the ownerless import is recovered for the only account
+    assert dests[by_name["Fu He Hui"]["destination_id"]] == "Shanghai"
+    assert by_name["Fu He Hui"]["destination_id"] == by_name["Rockbund Art Museum"]["destination_id"]
+    # Two Tokyo wards that Google names differently end up in one destination.
+    assert by_name["Nezu Museum"]["destination_id"] == by_name["Koffee Mameya"]["destination_id"]
+    assert by_name["Fu He Hui"]["note"] == "tasting menu" and by_name["Fu He Hui"]["photo_count"] == 1
+    assert by_name["Fu He Hui"]["hours"] == ["Mon: 9-5", "Tue: 9-5"]
+    assert len(dests) == 3
+    for f in os.listdir(os.path.dirname(path)):  # including WAL files and freed pages
+        full = os.path.join(os.path.dirname(path), f)
+        if os.path.isfile(full):
+            blob = open(full, "rb").read()
+            assert b"OLD-LEAKED-KEY" not in blob and b"plaintext-token" not in blob, f
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT COUNT(*) FROM places WHERE photo LIKE '%key=%'").fetchone()[0] == 0
+    assert "sessions" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
+    conn.close()

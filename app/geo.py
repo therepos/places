@@ -1,0 +1,75 @@
+"""Distance maths and the rule that files a place under a destination.
+
+A destination is something the user owns: a name, a centre and a radius.
+A new place joins the nearest destination whose radius covers it; otherwise
+a new destination is created around it. Google's "city" is only a naming hint.
+"""
+import math
+from datetime import date
+
+DEFAULT_RADIUS_KM = 40.0
+
+
+def haversine_km(lat1, lng1, lat2, lng2):
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def nearest(conn, user_id, lat, lng):
+    """Nearest destination whose radius covers the point, as (row, km), or (None, None)."""
+    best, best_km = None, None
+    for d in conn.execute(
+        "SELECT * FROM destinations WHERE user_id=? AND lat IS NOT NULL", (user_id,)
+    ):
+        km = haversine_km(lat, lng, d["lat"], d["lng"])
+        if km <= d["radius_km"] and (best_km is None or km < best_km):
+            best, best_km = d, km
+    return best, best_km
+
+
+def preview(conn, user_id, lat, lng, name_hint):
+    """What saving a place here would do, without doing it."""
+    d, km = nearest(conn, user_id, lat, lng)
+    if d:
+        return {"id": d["id"], "name": d["name"], "km": round(km, 1)}
+    return {"id": None, "name": name_hint or "New destination", "km": None}
+
+
+def create_destination(conn, user_id, name, lat=None, lng=None):
+    name = (name or "").strip() or "New destination"
+    cur = conn.execute(
+        "INSERT INTO destinations (user_id,name,lat,lng,radius_km,created) VALUES (?,?,?,?,?,?)",
+        (user_id, name[:80], lat, lng, DEFAULT_RADIUS_KM, date.today().isoformat()),
+    )
+    return cur.lastrowid
+
+
+def assign(conn, user_id, lat, lng, name_hint):
+    """Return the destination id for a located place, creating one if none covers it."""
+    d, _ = nearest(conn, user_id, lat, lng)
+    if d:
+        return d["id"]
+    return create_destination(conn, user_id, name_hint, lat, lng)
+
+
+def find_or_create_by_name(conn, user_id, name):
+    """For places saved without coordinates: match a destination by name."""
+    name = (name or "").strip() or "Unsorted"
+    row = conn.execute(
+        "SELECT id FROM destinations WHERE user_id=? AND lower(name)=lower(?)", (user_id, name)
+    ).fetchone()
+    return row["id"] if row else create_destination(conn, user_id, name)
+
+
+def recentre(conn, dest_id):
+    """Keep the centre at the middle of the located places it holds."""
+    row = conn.execute(
+        "SELECT AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS n FROM places "
+        "WHERE destination_id=? AND located=1",
+        (dest_id,),
+    ).fetchone()
+    if row and row["n"]:
+        conn.execute("UPDATE destinations SET lat=?, lng=? WHERE id=?", (row["lat"], row["lng"], dest_id))

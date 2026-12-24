@@ -1,0 +1,363 @@
+"""Destinations, places, search and photos. Everything is scoped to the signed-in user."""
+import json
+from typing import Optional
+from xml.sax.saxutils import escape
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+
+import geo
+import gplaces
+from auth import current_user
+from db import db, today
+
+router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+
+
+# ── serialisers ────────────────────────────────────────────
+def _json(value, fallback):
+    try:
+        out = json.loads(value) if value else fallback
+        return out if isinstance(out, type(fallback)) else fallback
+    except ValueError:
+        return fallback
+
+
+def place_out(r):
+    hours = r["hours"] or ""
+    if hours.startswith("["):
+        hours_list = _json(hours, [])
+    else:  # legacy rows stored "Mon: ... | Tue: ..."
+        hours_list = [h.strip() for h in hours.split("|") if h.strip()]
+    return {
+        "id": r["id"], "destination_id": r["destination_id"], "name": r["name"],
+        "local_name": r["local_name"] or "", "address": r["address"] or "", "local_address": r["local_address"] or "",
+        "district": r["district"] or "", "country": r["country"] or "",
+        "lat": r["lat"], "lng": r["lng"], "located": bool(r["located"]),
+        "place_type": r["place_type"] or "", "rating": r["rating"] or 0, "rating_count": r["rating_count"] or 0,
+        "price_level": r["price_level"] or "", "hours": hours_list, "periods": _json(r["periods"], []),
+        "utc_offset": r["utc_offset"], "phone": r["phone"] or "", "website": r["website"] or "",
+        "google_maps_url": r["google_maps_url"] or "", "has_google": bool(r["google_place_id"]),
+        "photo_count": len(_json(r["photos"], [])),
+        "note": r["note"] or "", "source_url": r["source_url"] or "", "source_title": r["source_title"] or "",
+        "visited": bool(r["visited"]), "visited_at": r["visited_at"] or "", "saved": r["saved"] or "",
+    }
+
+
+def dest_out(r):
+    return {
+        "id": r["id"], "name": r["name"], "lat": r["lat"], "lng": r["lng"],
+        "radius_km": r["radius_km"], "maps_app": r["maps_app"] or "",
+    }
+
+
+def inbox_out(r):
+    return {
+        "id": r["id"], "kind": r["kind"], "url": r["url"] or "", "title": r["title"] or "",
+        "words": r["words"] or "", "has_image": bool(r["image"]), "done": bool(r["done"]), "created": r["created"],
+    }
+
+
+def _own_place(conn, user, place_id):
+    row = conn.execute("SELECT * FROM places WHERE id=? AND user_id=?", (place_id, user["id"])).fetchone()
+    if not row:
+        raise HTTPException(404, "Place not found")
+    return row
+
+
+def _own_dest(conn, user, dest_id):
+    row = conn.execute("SELECT * FROM destinations WHERE id=? AND user_id=?", (dest_id, user["id"])).fetchone()
+    if not row:
+        raise HTTPException(404, "Destination not found")
+    return row
+
+
+def _drop_if_empty(conn, dest_id):
+    if dest_id and not conn.execute("SELECT 1 FROM places WHERE destination_id=? LIMIT 1", (dest_id,)).fetchone():
+        conn.execute("DELETE FROM destinations WHERE id=?", (dest_id,))
+
+
+# ── everything the app needs, in one call ──────────────────
+@router.get("/state")
+def state(user=Depends(current_user)):
+    with db() as conn:
+        uid = user["id"]
+        return {
+            "destinations": [dest_out(r) for r in conn.execute(
+                "SELECT * FROM destinations WHERE user_id=? ORDER BY id DESC", (uid,))],
+            "places": [place_out(r) for r in conn.execute(
+                "SELECT * FROM places WHERE user_id=? ORDER BY id DESC", (uid,))],
+            "inbox": [inbox_out(r) for r in conn.execute(
+                "SELECT * FROM inbox WHERE user_id=? AND done=0 ORDER BY id DESC", (uid,))],
+        }
+
+
+# ── search and link resolving ──────────────────────────────
+def _with_preview(conn, user, results):
+    for r in results:
+        saved = conn.execute(
+            "SELECT id FROM places WHERE user_id=? AND google_place_id=? AND google_place_id!=''",
+            (user["id"], r["google_place_id"]),
+        ).fetchone()
+        r["saved_id"] = saved["id"] if saved else None
+        r["joins"] = geo.preview(conn, user["id"], r["lat"], r["lng"], r["hint"])
+    return results
+
+
+@router.get("/search")
+async def search(q: str = Query(min_length=2, max_length=200), lat: Optional[float] = None,
+                 lng: Optional[float] = None, user=Depends(current_user)):
+    near = (lat, lng) if lat is not None and lng is not None else None
+    try:
+        results = await gplaces.search_text(q, near)
+    except gplaces.GoogleError as e:
+        raise HTTPException(503, str(e))
+    with db() as conn:
+        return {"results": _with_preview(conn, user, results)}
+
+
+class LinkIn(BaseModel):
+    url: str = Field(max_length=2000)
+
+
+@router.post("/resolve-link")
+async def resolve_link(body: LinkIn, user=Depends(current_user)):
+    """Turn a Google Maps link into a name and coordinates. Other links are not fetched."""
+    if not gplaces.is_maps_url(body.url):
+        return {"kind": "other"}
+    full = await gplaces.expand_maps_url(body.url)
+    if not full:
+        return {"kind": "maps", "name": "", "lat": None, "lng": None, "url": body.url}
+    parsed = gplaces.parse_maps_url(full)
+    out = {"kind": "maps", **parsed, "url": body.url}
+    if parsed["lat"] is not None:
+        with db() as conn:
+            out["joins"] = geo.preview(conn, user["id"], parsed["lat"], parsed["lng"], parsed["name"])
+    return out
+
+
+# ── places ─────────────────────────────────────────────────
+class PlaceIn(BaseModel):
+    google_place_id: str = Field(default="", max_length=300)
+    name: str = Field(default="", max_length=200)
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lng: Optional[float] = Field(default=None, ge=-180, le=180)
+    google_maps_url: str = Field(default="", max_length=2000)
+    destination_id: Optional[int] = None
+    destination_name: str = Field(default="", max_length=80)
+    note: str = Field(default="", max_length=4000)
+    source_url: str = Field(default="", max_length=2000)
+    source_title: str = Field(default="", max_length=300)
+
+
+def _safe_url(url):
+    url = (url or "").strip()
+    return url if url.lower().startswith(("http://", "https://")) else ""
+
+
+@router.post("/places")
+async def create_place(body: PlaceIn, user=Depends(current_user)):
+    uid = user["id"]
+    d = None
+    if body.google_place_id:
+        with db() as conn:
+            dup = conn.execute(
+                "SELECT * FROM places WHERE user_id=? AND google_place_id=?", (uid, body.google_place_id)
+            ).fetchone()
+            if dup:
+                return {"place": place_out(dup), "duplicate": True}
+        try:
+            d = await gplaces.details(body.google_place_id)
+        except gplaces.GoogleError as e:
+            raise HTTPException(503, str(e))
+    elif not body.name.strip():
+        raise HTTPException(400, "A place needs a name")
+
+    with db() as conn:
+        if d:
+            name, lat, lng, hint = d["name"], d["lat"], d["lng"], d["hint"]
+        else:
+            name, lat, lng, hint = body.name.strip(), body.lat, body.lng, body.destination_name or body.name
+        located = lat is not None and lng is not None
+
+        manual = 0
+        if body.destination_id:
+            dest_id = _own_dest(conn, user, body.destination_id)["id"]
+            manual = 1
+        elif located:
+            dest_id = geo.assign(conn, uid, lat, lng, body.destination_name or hint)
+        else:
+            dest_id = geo.find_or_create_by_name(conn, uid, body.destination_name)
+
+        g = d or {}
+        cur = conn.execute(
+            """INSERT INTO places (user_id,destination_id,dest_manual,located,name,lat,lng,saved,
+               address,country,city,district,local_name,local_address,photos,google_place_id,google_maps_url,
+               phone,website,rating,rating_count,price_level,hours,periods,utc_offset,place_type,
+               note,source_url,source_title)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (uid, dest_id, manual, 1 if located else 0, name[:200], lat or 0, lng or 0, today(),
+             g.get("address", ""), g.get("country", ""), g.get("hint", ""), g.get("district", ""),
+             g.get("local_name", ""), g.get("local_address", ""), json.dumps(g.get("photos", [])),
+             g.get("google_place_id", ""), g.get("google_maps_url", "") or _safe_url(body.google_maps_url),
+             g.get("phone", ""), g.get("website", ""), g.get("rating", 0), g.get("rating_count", 0),
+             g.get("price_level", ""), json.dumps(g.get("hours", [])), json.dumps(g.get("periods", [])),
+             g.get("utc_offset"), g.get("place_type", ""),
+             body.note.strip(), _safe_url(body.source_url), body.source_title.strip()),
+        )
+        if located and not manual:
+            geo.recentre(conn, dest_id)
+        row = conn.execute("SELECT * FROM places WHERE id=?", (cur.lastrowid,)).fetchone()
+        dest = conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone()
+        return {"place": place_out(row), "destination": dest_out(dest), "duplicate": False}
+
+
+class PlacePatch(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    note: Optional[str] = Field(default=None, max_length=4000)
+    source_url: Optional[str] = Field(default=None, max_length=2000)
+    visited: Optional[bool] = None
+    destination_id: Optional[int] = None
+
+
+@router.patch("/places/{place_id}")
+def update_place(place_id: int, body: PlacePatch, user=Depends(current_user)):
+    with db() as conn:
+        row = _own_place(conn, user, place_id)
+        sets, vals = [], []
+        if body.name is not None:
+            sets.append("name=?"); vals.append(body.name.strip())
+        if body.note is not None:
+            sets.append("note=?"); vals.append(body.note.strip())
+        if body.source_url is not None:
+            sets.append("source_url=?"); vals.append(_safe_url(body.source_url))
+        if body.visited is not None:
+            sets += ["visited=?", "visited_at=?"]; vals += [1 if body.visited else 0, today() if body.visited else ""]
+        old_dest = row["destination_id"]
+        if body.destination_id is not None and body.destination_id != old_dest:
+            new_dest = _own_dest(conn, user, body.destination_id)["id"]
+            sets += ["destination_id=?", "dest_manual=1"]; vals.append(new_dest)
+        if sets:
+            conn.execute(f"UPDATE places SET {','.join(sets)} WHERE id=?", (*vals, place_id))
+        if body.destination_id is not None and body.destination_id != old_dest:
+            _drop_if_empty(conn, old_dest)
+        return {"place": place_out(conn.execute("SELECT * FROM places WHERE id=?", (place_id,)).fetchone())}
+
+
+@router.delete("/places/{place_id}")
+def delete_place(place_id: int, user=Depends(current_user)):
+    with db() as conn:
+        row = _own_place(conn, user, place_id)
+        conn.execute("DELETE FROM places WHERE id=?", (place_id,))
+        _drop_if_empty(conn, row["destination_id"])
+    return {"ok": True}
+
+
+@router.post("/places/{place_id}/refresh")
+async def refresh_place(place_id: int, user=Depends(current_user)):
+    """Re-fetch hours, rating and photos. Never touches the name, note or destination."""
+    with db() as conn:
+        row = _own_place(conn, user, place_id)
+    if not row["google_place_id"]:
+        raise HTTPException(400, "This place has no Google reference")
+    try:
+        g = await gplaces.refresh(row["google_place_id"])
+    except gplaces.GoogleError as e:
+        raise HTTPException(503, str(e))
+    with db() as conn:
+        conn.execute(
+            """UPDATE places SET google_maps_url=?,phone=?,website=?,rating=?,rating_count=?,price_level=?,
+               hours=?,periods=?,utc_offset=?,photos=?,photo='' WHERE id=? AND user_id=?""",
+            (g["google_maps_url"] or row["google_maps_url"], g["phone"], g["website"], g["rating"],
+             g["rating_count"], g["price_level"], json.dumps(g["hours"]), json.dumps(g["periods"]),
+             g["utc_offset"], json.dumps(g["photos"]), place_id, user["id"]),
+        )
+        return {"place": place_out(conn.execute("SELECT * FROM places WHERE id=?", (place_id,)).fetchone())}
+
+
+@router.get("/places/{place_id}/photo")
+async def place_photo(place_id: int, i: int = Query(0, ge=0, le=20), w: int = Query(600, ge=100, le=1600),
+                      user=Depends(current_user)):
+    """Streams the image through the server so the API key stays here."""
+    with db() as conn:
+        row = _own_place(conn, user, place_id)
+    names = _json(row["photos"], [])
+    if i >= len(names):
+        raise HTTPException(404, "No photo")
+    try:
+        data, ctype = await gplaces.photo(names[i], w)
+    except gplaces.GoogleError:
+        raise HTTPException(404, "Photo unavailable")
+    return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, max-age=604800"})
+
+
+# ── destinations ───────────────────────────────────────────
+class DestPatch(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    radius_km: Optional[float] = Field(default=None, ge=1, le=500)
+    maps_app: Optional[str] = Field(default=None, pattern="^(google|amap|apple|)$")
+
+
+@router.patch("/destinations/{dest_id}")
+def update_destination(dest_id: int, body: DestPatch, user=Depends(current_user)):
+    with db() as conn:
+        _own_dest(conn, user, dest_id)
+        for col in ("name", "radius_km", "maps_app"):
+            val = getattr(body, col)
+            if val is not None:
+                conn.execute(f"UPDATE destinations SET {col}=? WHERE id=?", (val.strip() if col == "name" else val, dest_id))
+        return {"destination": dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone())}
+
+
+class MergeIn(BaseModel):
+    into: int
+
+
+@router.post("/destinations/{dest_id}/merge")
+def merge_destination(dest_id: int, body: MergeIn, user=Depends(current_user)):
+    if body.into == dest_id:
+        raise HTTPException(400, "Pick a different destination")
+    with db() as conn:
+        _own_dest(conn, user, dest_id)
+        target = _own_dest(conn, user, body.into)
+        conn.execute("UPDATE places SET destination_id=?, dest_manual=1 WHERE destination_id=? AND user_id=?",
+                     (target["id"], dest_id, user["id"]))
+        conn.execute("DELETE FROM destinations WHERE id=?", (dest_id,))
+        geo.recentre(conn, target["id"])
+        # Widen the target so it still covers what it now holds.
+        centre = conn.execute("SELECT lat,lng,radius_km FROM destinations WHERE id=?", (target["id"],)).fetchone()
+        if centre["lat"] is not None:
+            far = max((geo.haversine_km(centre["lat"], centre["lng"], p["lat"], p["lng"]) for p in conn.execute(
+                "SELECT lat,lng FROM places WHERE destination_id=? AND located=1", (target["id"],))), default=0)
+            if far > centre["radius_km"]:
+                conn.execute("UPDATE destinations SET radius_km=? WHERE id=?", (min(500, round(far + 5)), target["id"]))
+    return {"ok": True}
+
+
+@router.delete("/destinations/{dest_id}")
+def delete_destination(dest_id: int, user=Depends(current_user)):
+    with db() as conn:
+        _own_dest(conn, user, dest_id)
+        if conn.execute("SELECT 1 FROM places WHERE destination_id=? LIMIT 1", (dest_id,)).fetchone():
+            raise HTTPException(409, "Move or delete its places first")
+        conn.execute("DELETE FROM destinations WHERE id=?", (dest_id,))
+    return {"ok": True}
+
+
+@router.get("/destinations/{dest_id}/kml")
+def destination_kml(dest_id: int, user=Depends(current_user)):
+    """Bulk hand-off to Google My Maps or any other map tool."""
+    with db() as conn:
+        dest = _own_dest(conn, user, dest_id)
+        rows = conn.execute(
+            "SELECT name,note,lat,lng FROM places WHERE destination_id=? AND user_id=? AND located=1",
+            (dest_id, user["id"])).fetchall()
+    marks = "".join(
+        f"<Placemark><name>{escape(r['name'])}</name><description>{escape(r['note'] or '')}</description>"
+        f"<Point><coordinates>{r['lng']},{r['lat']},0</coordinates></Point></Placemark>"
+        for r in rows
+    )
+    kml = (f'<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2">'
+           f"<Document><name>{escape(dest['name'])}</name>{marks}</Document></kml>")
+    return Response(content=kml.encode("utf-8"), media_type="application/vnd.google-earth.kml+xml",
+                    headers={"Content-Disposition": f'attachment; filename="destination-{dest_id}.kml"'})

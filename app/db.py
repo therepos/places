@@ -1,0 +1,167 @@
+"""SQLite access, schema, and one-way migration from the pre-redesign schema."""
+import json
+import os
+import re
+import sqlite3
+from contextlib import contextmanager
+from datetime import date
+from pathlib import Path
+
+import geo
+
+
+def db_path():
+    return os.environ.get("DB_PATH", "/data/travel.db")
+
+
+def data_dir():
+    return Path(os.environ.get("DATA_DIR") or Path(db_path()).parent)
+
+
+def upload_dir():
+    d = data_dir() / "uploads"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+@contextmanager
+def db():
+    conn = sqlite3.connect(db_path(), timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+# Columns the redesign uses. Older databases have extra legacy columns
+# (tags, intent, reviews, ...) which are left in place and ignored.
+PLACE_COLUMNS = [
+    ("user_id", "INTEGER DEFAULT 0"), ("destination_id", "INTEGER"), ("dest_manual", "INTEGER DEFAULT 0"),
+    ("located", "INTEGER DEFAULT 1"),
+    ("address", "TEXT DEFAULT ''"), ("country", "TEXT DEFAULT ''"), ("city", "TEXT DEFAULT ''"),
+    ("district", "TEXT DEFAULT ''"), ("local_name", "TEXT DEFAULT ''"), ("local_address", "TEXT DEFAULT ''"),
+    ("photo", "TEXT DEFAULT ''"), ("photos", "TEXT DEFAULT '[]'"),
+    ("google_place_id", "TEXT DEFAULT ''"), ("google_maps_url", "TEXT DEFAULT ''"),
+    ("phone", "TEXT DEFAULT ''"), ("website", "TEXT DEFAULT ''"),
+    ("rating", "REAL DEFAULT 0"), ("rating_count", "INTEGER DEFAULT 0"), ("price_level", "TEXT DEFAULT ''"),
+    ("hours", "TEXT DEFAULT ''"), ("periods", "TEXT DEFAULT '[]'"), ("utc_offset", "INTEGER"),
+    ("place_type", "TEXT DEFAULT ''"),
+    ("note", "TEXT DEFAULT ''"), ("source_url", "TEXT DEFAULT ''"), ("source_title", "TEXT DEFAULT ''"),
+    ("visited", "INTEGER DEFAULT 0"), ("visited_at", "TEXT DEFAULT ''"),
+]
+
+
+def _columns(conn, table):
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _tables(conn):
+    return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def init_db():
+    Path(db_path()).parent.mkdir(parents=True, exist_ok=True)
+    with db() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
+            display_name TEXT DEFAULT '', password TEXT NOT NULL, created TEXT NOT NULL)"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS auth_sessions (
+            token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL)"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS destinations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL,
+            lat REAL, lng REAL, radius_km REAL DEFAULT 40, maps_app TEXT DEFAULT '', created TEXT NOT NULL)"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS inbox (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL,
+            url TEXT DEFAULT '', title TEXT DEFAULT '', words TEXT DEFAULT '',
+            image TEXT DEFAULT '', image_type TEXT DEFAULT '', done INTEGER DEFAULT 0, created TEXT NOT NULL)"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS places (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+            lat REAL NOT NULL DEFAULT 0, lng REAL NOT NULL DEFAULT 0, saved TEXT NOT NULL DEFAULT '')"""
+        )
+        have = _columns(conn, "places")
+        for col, typedef in PLACE_COLUMNS:
+            if col not in have:
+                conn.execute(f"ALTER TABLE places ADD COLUMN {col} {typedef}")
+        conn.execute("CREATE INDEX IF NOT EXISTS places_user ON places(user_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS inbox_user ON inbox(user_id)")
+        migrated = _migrate_legacy(conn, have)
+    if migrated:
+        # Rewrite the file so removed secrets (old tokens, keyed photo URLs) do not linger in free pages.
+        conn = sqlite3.connect(db_path(), isolation_level=None)
+        try:
+            conn.execute("VACUUM")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            conn.close()
+
+
+def _migrate_legacy(conn, old_place_columns):
+    done = conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
+    if done and int(done["value"]) >= 2:
+        return False
+
+    # Old session tokens were stored in the clear and never expired. Drop them all.
+    if "sessions" in _tables(conn):
+        conn.execute("DROP TABLE sessions")
+
+    # Imports used to land on user 0, invisible to their owner. With a single
+    # account there is no doubt whose they are.
+    users = conn.execute("SELECT id FROM users").fetchall()
+    if len(users) == 1:
+        conn.execute("UPDATE places SET user_id=? WHERE user_id=0 OR user_id IS NULL", (users[0]["id"],))
+
+    if "notes" in old_place_columns:
+        conn.execute("UPDATE places SET note=notes WHERE (note IS NULL OR note='') AND notes IS NOT NULL AND notes!=''")
+
+    # Stored photo URLs embedded the Google API key. Keep only the photo name.
+    for row in conn.execute("SELECT id, photo, photos FROM places WHERE photo LIKE '%key=%'").fetchall():
+        try:
+            names = json.loads(row["photos"] or "[]")
+        except ValueError:
+            names = []
+        if not names:
+            m = re.search(r"/v1/(places/[^/]+/photos/[^/]+)/media", row["photo"] or "")
+            if m:
+                names = [m.group(1)]
+        conn.execute("UPDATE places SET photo='', photos=? WHERE id=?", (json.dumps(names), row["id"]))
+
+    # File every existing place under a destination, oldest first, by distance.
+    touched = set()
+    rows = conn.execute(
+        "SELECT id, user_id, lat, lng, city, country FROM places WHERE destination_id IS NULL ORDER BY id"
+    ).fetchall()
+    for p in rows:
+        hint = p["city"] or p["country"] or "Unsorted"
+        if p["lat"] or p["lng"]:
+            dest = geo.assign(conn, p["user_id"], p["lat"], p["lng"], hint)
+            conn.execute("UPDATE places SET destination_id=?, located=1 WHERE id=?", (dest, p["id"]))
+        else:
+            dest = geo.find_or_create_by_name(conn, p["user_id"], hint)
+            conn.execute("UPDATE places SET destination_id=?, located=0 WHERE id=?", (dest, p["id"]))
+        touched.add(dest)
+    for dest in touched:
+        geo.recentre(conn, dest)
+
+    conn.execute("INSERT OR REPLACE INTO meta (key,value) VALUES ('schema','2')")
+    return True
+
+
+def today():
+    return date.today().isoformat()
