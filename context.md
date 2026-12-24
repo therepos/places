@@ -25,6 +25,8 @@ Record interesting places in a hurry, then see them by destination when planning
 ## Front end
 - `store.jsx` holds all state. It keeps a copy in `localStorage` so the app reads offline, and commits server state with `flushSync` so navigation right after a save sees the new data.
 - `router.jsx` is a ~70 line history router. Routes: `/`, `/d/:id`, `/p/:id`, `/inbox`, `/inbox/:id`, `/find`, `/add`, `/share`, `/settings`.
+- Visual language is shared with the owner's Dockby app: Roboto (bundled, not from a CDN), neutral greys, one amber accent (`--accent`), hairline cards with 16px corners, pill-shaped controls. Light and dark tokens sit at the top of `styles.css`; dark follows `prefers-color-scheme`. No serif type, no italics.
+- Vite must not inline assets (`assetsInlineLimit: 0`): the content security policy only allows files from this site, so a font inlined as a `data:` URL is blocked.
 - At 900 px and wider the shell shows a top bar and a rail, and a place opens as a panel over the map. Below that, pages are full screen with two bottom tabs.
 - `public/sw.js` intercepts the Android share-target POST to `/share`, stores it in IndexedDB (`outbox`), and redirects to `/share?queued=1`. `pages/Share.jsx` uploads it. `store.flushOutbox` retries anything left. `main.share_fallback` handles the POST when the worker is not in control.
 

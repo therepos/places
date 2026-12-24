@@ -14,6 +14,8 @@ Self-hosted. One Docker container, one SQLite file.
 
 ![Destination with map and place panel on a laptop](docs/screens-laptop.jpg)
 
+![Dark theme, which follows the device setting](docs/screens-dark.jpg)
+
 Screens above use sample data.
 
 ## Run it
@@ -100,7 +102,7 @@ app/
   transfer.py  backup and restore
   ui/          React + Vite front end, Leaflet map, service worker in public/sw.js
 tests/         pytest suite, including security regressions
-docs/          design review and mock that led to this version
+docs/          design review and mocks that led to this version
 ```
 
 ## Data and backup

@@ -58,7 +58,7 @@ function Root() {
   const wide = useWide();
 
   if (app.boot === "loading") {
-    return <div className="splash" role="status"><span className="wordmark">Travel</span></div>;
+    return <div className="splash" role="status"><span className="wordmark"><Icon name="pinFill" size={22} />Travel</span></div>;
   }
   if (!app.user) return <><Auth /><Toast /></>;
 
@@ -115,14 +115,14 @@ function TopBar() {
   const [text, setText] = useState("");
   return (
     <header className="topbar">
-      <Link to="/" className="wordmark" aria-label="Travel, home">Travel</Link>
+      <Link to="/" className="wordmark" aria-label="Travel, home"><Icon name="pinFill" size={22} />Travel</Link>
       <form className="quick" role="search" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { quickAdd(app, text); setText(""); } }}>
         <Icon name="search" />
         <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Search your places, or paste a link to save it"
           placeholder="Search your places, or paste a link to save it" />
       </form>
       <span className="grow" />
-      <Link to="/add" className="btn small"><Icon name="plus" /> Add</Link>
+      <Link to="/add" className="btn small add"><Icon name="plus" /> Add</Link>
       <Link to="/settings" className="avatar" aria-label="Settings">{(app.user.display_name || "?")[0].toUpperCase()}</Link>
     </header>
   );
@@ -162,7 +162,7 @@ function Tabs({ path }) {
   return (
     <nav className="tabs" aria-label="Main">
       <Link to="/" className={path === "/" ? "on" : ""} aria-current={path === "/" ? "page" : undefined}>
-        <Icon name="globe" size={20} />Destinations
+        <span className="tab-icon"><Icon name="globe" size={20} /></span>Destinations
       </Link>
       <Link to="/inbox" className={path === "/inbox" ? "on" : ""} aria-current={path === "/inbox" ? "page" : undefined}>
         <span className="tab-icon"><Icon name="inbox" size={20} />{waiting > 0 && <span className="badge">{waiting}</span>}</span>Inbox

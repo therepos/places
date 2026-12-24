@@ -67,7 +67,9 @@ export default function PlaceView({ place, panel = false, onClose }) {
 
         {place.note || sourceUrl ? (
           <div className="why">
-            {place.note ? <p>{place.note}</p> : <button className="text-btn" onClick={() => setSheet("edit")}>Add why you saved this</button>}
+            {place.note
+              ? <><span className="label">Why you saved it</span><p>{place.note}</p></>
+              : <button className="text-btn" onClick={() => setSheet("edit")}>Add why you saved this</button>}
             {sourceUrl && (
               <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
                 <Icon name="link" size={13} /> From {sourceName(sourceUrl)} · saved {shortDate(place.saved)}
@@ -80,9 +82,9 @@ export default function PlaceView({ place, panel = false, onClose }) {
 
         <div className="actions">
           {dest?.maps_app ? (
-            <a className="btn accent" href={directionsUrl(dest.maps_app, place)} target="_blank" rel="noopener noreferrer"><Icon name="nav" /> Directions</a>
+            <a className="btn" href={directionsUrl(dest.maps_app, place)} target="_blank" rel="noopener noreferrer"><Icon name="nav" /> Directions</a>
           ) : (
-            <button className="btn accent" onClick={() => setSheet("maps")}><Icon name="nav" /> Directions</button>
+            <button className="btn" onClick={() => setSheet("maps")}><Icon name="nav" /> Directions</button>
           )}
           <button className={`btn ghost${place.visited ? " done" : ""}`} aria-pressed={place.visited}
             onClick={() => app.setVisited(place.id, !place.visited)}>

@@ -25,6 +25,7 @@ const PATHS = {
   upload: <><path d="M12 16V5M7 9l5-5 5 5M5 20h14" /></>,
   paste: <><rect x="6" y="5" width="12" height="16" rx="2" /><path d="M9 5V3h6v2" /></>,
   chevron: <path d="M9 6l6 6-6 6" />,
+  pinFill: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M12 22s8-7 8-12.500a8 8 0 10-16 0C4 15 12 22 12 22zm0-9.500a3 3 0 110-6 3 3 0 010 6z" />,
   external: <><path d="M14 5h5v5M19 5l-8 8" /><path d="M18 14v4a1 1 0 01-1 1H6a1 1 0 01-1-1V7a1 1 0 011-1h4" /></>,
 };
 

@@ -59,7 +59,7 @@ export default function Inbox() {
                   {item.words && <q>{item.words}</q>}
                   <span className="f">
                     <span>{[item.url && sourceName(item.url), ago(item.created)].filter(Boolean).join(" · ")}</span>
-                    <span className="pill">Find place</span>
+                    <span className="pill tonal">Find place</span>
                   </span>
                 </span>
               </Link>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../store.jsx";
+import Icon from "../components/Icon.jsx";
 
 export default function Auth() {
   const app = useApp();
@@ -25,7 +26,7 @@ export default function Auth() {
   return (
     <main className="auth">
       <form onSubmit={submit} className="auth-card">
-        <h1 className="wordmark big">Travel</h1>
+        <h1 className="wordmark big"><Icon name="pinFill" size={34} />Travel</h1>
         <p className="lede">{register ? "Create your account to start saving places." : "Places you want to visit, filed by destination."}</p>
         {app.offline && <p className="error" role="alert">You are offline. Connect to sign in.</p>}
         {register && (
