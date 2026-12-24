@@ -19,6 +19,8 @@ export default function PlaceView({ place, panel = false, onClose }) {
   const open = openState(place);
   const today = todayHours(place);
   const copyText = place.local_address || place.address || place.name;
+  // The map app chosen for this destination, else the person's usual one.
+  const mapsApp = dest?.maps_app || app.user?.prefs?.maps_app || "";
   const sourceUrl = safeUrl(place.source_url);
   const website = safeUrl(place.website);
   const mapsUrl = safeUrl(place.google_maps_url);
@@ -81,8 +83,8 @@ export default function PlaceView({ place, panel = false, onClose }) {
         )}
 
         <div className="actions">
-          {dest?.maps_app ? (
-            <a className="btn" href={directionsUrl(dest.maps_app, place)} target="_blank" rel="noopener noreferrer"><Icon name="nav" /> Directions</a>
+          {mapsApp ? (
+            <a className="btn" href={directionsUrl(mapsApp, place)} target="_blank" rel="noopener noreferrer"><Icon name="nav" /> Directions</a>
           ) : (
             <button className="btn" onClick={() => setSheet("maps")}><Icon name="nav" /> Directions</button>
           )}
@@ -126,7 +128,7 @@ export default function PlaceView({ place, panel = false, onClose }) {
         <Sheet title={place.name} onClose={() => setSheet(null)}>
           <Option icon="note" label="Edit name, note or link" onClick={() => setSheet("edit")} />
           {app.data.destinations.length > 1 && <Option icon="move" label="Move to another destination" onClick={() => setSheet("move")} />}
-          <Option icon="nav" label="Choose map app" hint={dest?.maps_app ? `Now: ${MAP_APPS.find((a) => a.key === dest.maps_app)?.label}` : undefined} onClick={() => setSheet("maps")} />
+          <Option icon="nav" label="Choose map app" hint={mapsApp ? `Now: ${MAP_APPS.find((a) => a.key === mapsApp)?.label}` : undefined} onClick={() => setSheet("maps")} />
           {place.has_google && app.meta.google && (
             <Option icon="refresh" label="Refresh hours and photos" hint="Keeps your name and note" onClick={async () => {
               setSheet(null);

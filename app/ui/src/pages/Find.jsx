@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate } from "../router.jsx";
-import { isMapsLink, safeUrl, sourceName, tint } from "../util.js";
+import { formatKm, isMapsLink, safeUrl, sourceName, tint } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import Sheet from "../components/Sheet.jsx";
 import { ItemThumb, itemTitle } from "./Inbox.jsx";
@@ -255,8 +255,9 @@ export default function Find({ itemId, q = "", link = "" }) {
 }
 
 function Joins({ joins, fallback }) {
+  const { units } = useApp();
   if (!joins) return null;
-  if (joins.id) return <span className="joins"><Icon name="check" size={12} /> Joins {joins.name}{joins.km != null && ` · ${joins.km} km from centre`}</span>;
+  if (joins.id) return <span className="joins"><Icon name="check" size={12} /> Joins {joins.name}{joins.km != null && ` · ${formatKm(joins.km, units)} from centre`}</span>;
   return <span className="joins new"><Icon name="plus" size={12} /> New destination: {joins.name || fallback}</span>;
 }
 
