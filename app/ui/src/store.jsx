@@ -1,0 +1,234 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { api } from "./api.js";
+import { CLAIM_MS, outbox, toForm } from "./outbox.js";
+import { navigate } from "./router.jsx";
+
+const Ctx = createContext(null);
+export const useApp = () => useContext(Ctx);
+
+const EMPTY = { destinations: [], places: [], inbox: [] };
+
+/** Photos and inbox images are cached for offline use. Never let them outlive the session they belong to. */
+function clearPrivateCaches() {
+  try {
+    window.caches?.delete("travel-photos-v1");
+  } catch { /* not available */ }
+}
+const USER_KEY = "travel:user";
+const stateKey = (id) => `travel:state:${id}`;
+
+function read(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+function write(key, value) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or blocked: the app still works online */
+  }
+}
+
+export function AppProvider({ children }) {
+  const [boot, setBoot] = useState("loading"); // loading | ready
+  const [user, setUser] = useState(null);
+  const [meta, setMeta] = useState({ signup_open: false, google: false, tiles: "" });
+  const [data, setData] = useState(EMPTY);
+  const [offline, setOffline] = useState(false);
+  const [pending, setPending] = useState(0); // captures waiting to sync
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+
+  const notify = useCallback((message, action) => {
+    clearTimeout(toastTimer.current);
+    setToast({ message, action, key: Date.now() });
+    toastTimer.current = setTimeout(() => setToast(null), action ? 7000 : 3500);
+  }, []);
+
+  const applyState = useCallback((next, uid) => {
+    // Commit before returning, so a caller that navigates next sees the new data.
+    flushSync(() => setData(next));
+    write(stateKey(uid), next);
+  }, []);
+
+  const refresh = useCallback(async (uid) => {
+    const id = uid ?? user?.id;
+    if (!id) return;
+    try {
+      applyState(await api("/state"), id);
+      setOffline(false);
+    } catch (e) {
+      if (e.status === 401) { // session ended elsewhere: leave nothing of this account on the device
+        setUser(null);
+        setData(EMPTY);
+        write(USER_KEY, null);
+        write(stateKey(id), null);
+        clearPrivateCaches();
+      } else if (e.status === 0) setOffline(true);
+    }
+  }, [user, applyState]);
+
+  const flushing = useRef(false);
+  const flushOutbox = useCallback(async () => {
+    if (flushing.current) return 0;
+    flushing.current = true;
+    let sent = 0;
+    try {
+      for (const entry of await outbox.all()) {
+        if (entry.claimed && Date.now() - entry.claimed < CLAIM_MS) continue; // another screen is sending it
+        try {
+          await api("/inbox", { method: "POST", form: toForm(entry) });
+          await outbox.remove(entry.id);
+          sent += 1;
+        } catch (e) {
+          if (e.status === 400 || e.status === 413 || e.status === 415) await outbox.remove(entry.id); // can never succeed
+          else break;
+        }
+      }
+      setPending((await outbox.all()).length);
+    } finally {
+      flushing.current = false;
+    }
+    return sent;
+  }, []);
+
+  // Start-up: who am I, then my data. Falls back to the saved copy when offline.
+  useEffect(() => {
+    (async () => {
+      try {
+        const [me, config] = await Promise.all([api("/auth/me"), api("/config")]);
+        setMeta({ signup_open: me.signup_open, google: me.google, tiles: config.tiles });
+        write("travel:meta", { google: me.google, tiles: config.tiles });
+        if (me.user) {
+          setUser(me.user);
+          write(USER_KEY, me.user);
+          setData(read(stateKey(me.user.id)) || EMPTY);
+          // The share landing page handles the capture it was opened for.
+          if (location.pathname !== "/share") await flushOutbox();
+          await refresh(me.user.id);
+        } else write(USER_KEY, null);
+      } catch {
+        const cached = read(USER_KEY);
+        if (cached) {
+          setUser(cached);
+          setData(read(stateKey(cached.id)) || EMPTY);
+          setMeta((m) => ({ ...m, ...(read("travel:meta") || {}) }));
+          setPending((await outbox.all()).length);
+        }
+        setOffline(true);
+      }
+      setBoot("ready");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const back = async () => {
+      const sent = await flushOutbox();
+      await refresh();
+      if (sent) notify(sent === 1 ? "1 capture synced to your inbox" : `${sent} captures synced to your inbox`);
+    };
+    const gone = () => setOffline(true);
+    const visible = () => document.visibilityState === "visible" && refresh();
+    window.addEventListener("online", back);
+    window.addEventListener("offline", gone);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.removeEventListener("online", back);
+      window.removeEventListener("offline", gone);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [user, flushOutbox, refresh, notify]);
+
+  /** Run a change against the server, then reload. Reports failures as a toast. */
+  const act = useCallback(async (fn, { quiet = false } = {}) => {
+    try {
+      const result = await fn();
+      await refresh();
+      return result;
+    } catch (e) {
+      if (!quiet) notify(e.message);
+      if (e.status === 401) setUser(null);
+      return null;
+    }
+  }, [refresh, notify]);
+
+  const actions = useMemo(() => ({
+    signIn: async (mode, body) => {
+      const res = await api(`/auth/${mode}`, { method: "POST", body });
+      clearPrivateCaches();
+      setUser(res.user);
+      write(USER_KEY, res.user);
+      setData(read(stateKey(res.user.id)) || EMPTY);
+      await flushOutbox();
+      await refresh(res.user.id);
+    },
+    signOut: async () => {
+      try {
+        await api("/auth/logout", { method: "POST" });
+      } catch (e) {
+        if (e.status === 0) {
+          // The session lives on the server. Pretending to sign out would leave this device signed in.
+          notify("You are offline. Connect to the internet to sign out of this device.");
+          return;
+        }
+      }
+      if (user) write(stateKey(user.id), null);
+      write(USER_KEY, null);
+      await outbox.clear();
+      clearPrivateCaches();
+      navigate("/", { replace: true }); // the next person to sign in starts at home, not on this page
+      setUser(null);
+      setData(EMPTY);
+      try {
+        const me = await api("/auth/me");
+        setMeta((m) => ({ ...m, signup_open: me.signup_open }));
+      } catch { /* offline */ }
+    },
+    search: (q, near) => api(`/search?q=${encodeURIComponent(q)}${near ? `&lat=${near.lat}&lng=${near.lng}` : ""}`),
+    resolveLink: (url) => api("/resolve-link", { method: "POST", body: { url } }),
+    savePlace: (body) => act(() => api("/places", { method: "POST", body })),
+    updatePlace: (id, body) => act(() => api(`/places/${id}`, { method: "PATCH", body })),
+    setVisited: (id, visited) => {
+      setData((d) => ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, visited } : p)) }));
+      return act(() => api(`/places/${id}`, { method: "PATCH", body: { visited } }));
+    },
+    deletePlace: (id) => act(() => api(`/places/${id}`, { method: "DELETE" })),
+    refreshPlace: (id) => act(() => api(`/places/${id}/refresh`, { method: "POST" })),
+    updateDestination: (id, body) => act(() => api(`/destinations/${id}`, { method: "PATCH", body })),
+    mergeDestination: (id, into) => act(() => api(`/destinations/${id}/merge`, { method: "POST", body: { into } })),
+    /** Save to the inbox, or queue it on this device when offline. */
+    capture: async (entry) => {
+      try {
+        const res = await api("/inbox", { method: "POST", form: toForm(entry) });
+        await refresh();
+        return { item: res.item, queued: false };
+      } catch (e) {
+        if (e.status !== 0) {
+          notify(e.message);
+          return null;
+        }
+        await outbox.add(entry);
+        setPending((await outbox.all()).length);
+        return { item: null, queued: true };
+      }
+    },
+    updateInbox: (id, body) => act(() => api(`/inbox/${id}`, { method: "PATCH", body })),
+    deleteInbox: (id) => act(() => api(`/inbox/${id}`, { method: "DELETE" })),
+    changePassword: (body) => api("/auth/password", { method: "POST", body }),
+    importBackup: (file) => {
+      const form = new FormData();
+      form.append("file", file);
+      return act(() => api("/import", { method: "POST", form }));
+    },
+  }), [act, refresh, flushOutbox, notify, user]);
+
+  const value = { boot, user, meta, data, offline, pending, toast, notify, refresh, flushOutbox, setPending, ...actions };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

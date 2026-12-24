@@ -1,88 +1,115 @@
 # Travel
 
-A personal travel wishlist app. Save places you want to visit, browse them on a map, and open them in Google Maps when you're ready to go.
+Save places you come across. Open a destination when you travel.
 
-## Features
+1. **Capture.** Share a post, link or screenshot from any app. It lands in your inbox in one tap.
+2. **Sort.** Later, on any device, turn an inbox item into one or more real places. Your note and the original link stay attached.
+3. **Go.** Open a destination to see everything on a map, nearest first, and tick places off as you visit.
 
-- **Fast capture** — type a place name, auto-resolve via Google Places API, one tap to save
-- **Rich details** — rating, reviews, hours, dining, amenities, payment options, all from Google
-- **Share** — native share sheet on mobile, clipboard on desktop
-- **Region & tag filters** — filter by continent, country, city, and custom tags
-- **Routes** — plan multi-stop routes, open in Google Maps
-- **PWA** — add to homescreen for app-like experience
-- **Self-hosted** — runs on Docker, your data stays with you
+A destination is yours: a name, a centre and a radius. A new place joins the nearest destination that covers it, or starts a new one. Google's idea of a "city" is only used as a naming suggestion.
 
-## Setup
+Self-hosted. One Docker container, one SQLite file.
 
-### 1. Get a Google Places API Key
+![Capture, sort and go on a phone](docs/screens-phone.jpg)
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a project (or use existing)
-3. Enable **Places API (New)** and **Maps Static API**
-4. Create an API key under Credentials
+![Destination with map and place panel on a laptop](docs/screens-laptop.jpg)
 
-### 2. Deploy
+![Dark theme, which follows the device setting](docs/screens-dark.jpg)
 
-Create a `.env` file:
+Screens above use sample data.
 
-```
-GOOGLE_PLACES_API_KEY=your_key_here
-```
-
-Run with Docker Compose:
+## Run it
 
 ```bash
 docker compose up -d
 ```
 
-The app will be available at `http://your-server:8099`
+The app listens on port 3050 (see `docker-compose.yml`). Open it and create the first account straight away: until one exists, whoever reaches the server first can claim it. **Sign-up closes after the first account.** To add another person, start the container once with `ALLOW_SIGNUP=1`, let them register, then remove it.
+
+### HTTPS is needed for the good parts
+
+Installing the app on a phone, receiving shares from other apps and offline use all require HTTPS. Put the container behind a reverse proxy or tunnel that provides it (Caddy, Nginx Proxy Manager, Tailscale Serve, Cloudflare Tunnel).
+
+- The proxy should send `X-Forwarded-Proto: https` and `X-Forwarded-For`. If it cannot send the first, set `COOKIE_SECURE=1`.
+- Expose only the proxy to the internet, not port 3050. If the proxy runs on the same host, change the port mapping to `127.0.0.1:3050:8000`.
+- Over plain HTTP on your home network the app still works, but the session cookie is not marked Secure.
+
+### Google lookup (optional)
+
+Without a key you can still save places from Google Maps links, or by name with no map position.
+
+With a key, typing a name finds the place with its hours, photos and local-language address.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), enable **Places API (New)**.
+2. Create an API key and restrict it to that one API.
+3. Put it in `.env` next to `docker-compose.yml`:
+
+```
+GOOGLE_PLACES_API_KEY=your_key_here
+```
+
+The key stays on the server. It is sent to Google in a request header only, never placed in a URL and never sent to the browser. Photos are streamed through the server. A search costs one basic Text Search call; saving a place costs up to two Place Details calls. Nothing is fetched while you browse.
+
+### Settings
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GOOGLE_PLACES_API_KEY` | empty | Enables Google lookup |
+| `ALLOW_SIGNUP` | off | `1` lets more people register |
+| `COOKIE_SECURE` | auto | `1` forces the Secure flag on the session cookie |
+| `MAP_TILE_URL` | OpenStreetMap | Map tile URL template |
+| `DB_PATH` | `/data/travel.db` | Database file. Uploaded images go in `uploads/` beside it |
+
+## Saving from other apps
+
+- **Android.** Open the site in Chrome or Samsung Internet and choose "Install app". Travel then appears in the share sheet of Instagram, TikTok, Google Maps, your gallery and others. Shares are queued on the phone if you are offline.
+- **iPad.** Safari cannot register a web app as a share target. Copy the link, open Travel, tap Add, then Paste.
+- **Laptop.** Paste a link into the box at the top.
+
+A Google Maps link resolves straight to the place. Any other link, image or text waits in the inbox.
+
+## Upgrading from the previous version
+
+Back up the data folder first. On first start the database is migrated in place:
+
+- Every existing place is filed under a destination by distance.
+- Notes are kept. Routes, tags and categories are no longer shown, but their data is left in the database.
+- Everyone is signed out once, because old session tokens are discarded.
+- Stored photo links that contained the Google key are scrubbed.
+- Places that an old import left without an owner are given to the account, when there is exactly one account.
+
+Backups made by the previous version can be restored from Settings.
 
 ## Development
 
-### Backend (FastAPI)
 ```bash
-pip install -r requirements.txt
-cd app && uvicorn main:app --reload
+pip install -r requirements-dev.txt
+python -m pytest tests -q                 # backend tests
+
+cd app && DB_PATH=./dev.db STATIC_DIR=./ui/dist uvicorn main:app --reload
+cd app/ui && npm install && npm run dev   # proxies /api to localhost:8000
 ```
 
-### UI (Vite + React)
-```bash
-cd app/ui
-npm install
-npm run dev
+```
+app/
+  main.py      app wiring, security headers, share fallback, static files
+  auth.py      accounts, hashed sessions, sign-in throttling
+  db.py        SQLite schema and migration from the old schema
+  geo.py       distances and the rule that files a place under a destination
+  gplaces.py   Google Places client and Google Maps link parsing
+  places.py    destinations, places, search, photos
+  inbox.py     quick captures: links, text, images
+  transfer.py  backup and restore
+  ui/          React + Vite front end, Leaflet map, service worker in public/sw.js
+tests/         pytest suite, including security regressions
+docs/          design review and mocks that led to this version
 ```
 
-The Vite dev server proxies `/api` requests to the backend at `localhost:8000`.
+## Data and backup
 
-## Architecture
+Everything is in the `/data` volume: `travel.db` and `uploads/`. Copy that folder for a complete backup.
 
-```
-travel/
-├── app/
-│   ├── main.py              # FastAPI — API routes, Google Places integration
-│   └── ui/
-│       ├── src/
-│       │   ├── App.jsx       # Main app shell
-│       │   ├── shared.jsx    # Constants, icons, API helper
-│       │   └── components/
-│       │       ├── DetailView.jsx
-│       │       ├── CaptureBar.jsx
-│       │       ├── SmartFilters.jsx
-│       │       ├── EditModal.jsx
-│       │       ├── RoutePlanner.jsx
-│       │       └── RoutesTab.jsx
-│       ├── index.html
-│       ├── package.json
-│       └── vite.config.js
-├── static/                   # PWA assets (manifest, icons)
-├── Dockerfile
-├── docker-compose.yml
-└── requirements.txt
-```
-
-## Data
-
-All data is stored in a SQLite database at `/data/travel.db` inside the container, persisted via Docker volume.
+Settings has "Download a backup", a JSON file of your destinations, places and inbox text. It does not include inbox screenshots. Restoring adds what is missing and never overwrites. Each destination can also be downloaded as KML for Google My Maps.
 
 ## License
 

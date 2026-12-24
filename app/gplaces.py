@@ -1,0 +1,273 @@
+"""Google Places client. The API key never leaves this module:
+it is sent in a request header only, and never placed in a URL or a response."""
+import os
+import re
+from urllib.parse import parse_qs, unquote_plus, urlparse
+
+import httpx
+
+BASE = "https://places.googleapis.com/v1"
+TIMEOUT = 10
+
+# Search list: cheap fields only. Full details are fetched once, when a place is saved.
+SEARCH_MASK = ",".join(
+    f"places.{f}" for f in
+    ["id", "displayName", "formattedAddress", "location", "primaryTypeDisplayName", "addressComponents"]
+)
+DETAIL_MASK = ",".join([
+    "id", "displayName", "formattedAddress", "location", "addressComponents", "primaryTypeDisplayName",
+    "googleMapsUri", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount", "priceLevel",
+    "regularOpeningHours", "utcOffsetMinutes", "photos",
+])
+REFRESH_MASK = ",".join([
+    "googleMapsUri", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount", "priceLevel",
+    "regularOpeningHours", "utcOffsetMinutes", "photos",
+])
+
+# Language to ask for when fetching the name and address a local would recognise.
+LOCAL_LANG = {
+    "CN": "zh-CN", "TW": "zh-TW", "HK": "zh-HK", "MO": "zh-HK", "JP": "ja", "KR": "ko", "TH": "th",
+    "VN": "vi", "ID": "id", "FR": "fr", "IT": "it", "ES": "es", "PT": "pt", "DE": "de", "GR": "el",
+    "TR": "tr", "RU": "ru", "EG": "ar", "AE": "ar", "IL": "he", "KH": "km", "LA": "lo", "MM": "my",
+    "NP": "ne", "LK": "si", "BR": "pt-BR", "MX": "es", "NL": "nl", "CZ": "cs", "PL": "pl", "HU": "hu",
+}
+CITY_STATES = {"SG", "HK", "MO", "MC", "VA", "GI"}
+PRICE = {
+    "PRICE_LEVEL_FREE": "Free", "PRICE_LEVEL_INEXPENSIVE": "$", "PRICE_LEVEL_MODERATE": "$$",
+    "PRICE_LEVEL_EXPENSIVE": "$$$", "PRICE_LEVEL_VERY_EXPENSIVE": "$$$$",
+}
+PHOTO_NAME = re.compile(r"^places/[A-Za-z0-9_-]+/photos/[A-Za-z0-9_-]+$")
+PLACE_ID = re.compile(r"^[A-Za-z0-9_-]{10,300}$")
+
+
+class GoogleError(Exception):
+    pass
+
+
+def _key():
+    return os.environ.get("GOOGLE_PLACES_API_KEY", "").strip()
+
+
+def configured():
+    return bool(_key())
+
+
+def _headers(mask=None, lang=None):
+    h = {"X-Goog-Api-Key": _key(), "Content-Type": "application/json"}
+    if mask:
+        h["X-Goog-FieldMask"] = mask
+    if lang:
+        h["Accept-Language"] = lang
+    return h
+
+
+async def _request(method, url, **kw):
+    if not configured():
+        raise GoogleError("Google lookup is not configured")
+    try:
+        # No redirects: this request carries the key, and it must only ever reach places.googleapis.com.
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
+            resp = await client.request(method, url, **kw)
+    except (httpx.RequestError, httpx.InvalidURL):
+        raise GoogleError("Could not reach Google")
+    if resp.status_code != 200:
+        raise GoogleError(f"Google returned {resp.status_code}")
+    return resp
+
+
+# ── address parsing ────────────────────────────────────────
+def parse_components(components):
+    out = {"country": "", "country_code": "", "locality": "", "postal_town": "", "admin1": "", "admin2": "", "district": ""}
+    for c in components or []:
+        types = c.get("types", [])
+        text = c.get("longText", "")
+        if "country" in types:
+            out["country"], out["country_code"] = text, c.get("shortText", "")
+        elif "locality" in types:
+            out["locality"] = text
+        elif "postal_town" in types:
+            out["postal_town"] = text
+        elif "administrative_area_level_1" in types:
+            out["admin1"] = text
+        elif "administrative_area_level_2" in types:
+            out["admin2"] = text
+        elif "sublocality_level_1" in types:
+            out["district"] = text
+        elif ("sublocality" in types or "neighborhood" in types) and not out["district"]:
+            out["district"] = text
+    return out
+
+
+def destination_hint(parts):
+    """Best guess at what a traveller would call this area. Only a suggestion: the user can rename."""
+    if parts["country_code"] in CITY_STATES:
+        return parts["country"]
+    if parts["country_code"] == "JP" and parts["admin1"] == "Tokyo":
+        return "Tokyo"  # Google reports the ward ("Shibuya City") as the locality
+    return parts["postal_town"] or parts["locality"] or parts["admin1"] or parts["admin2"] or parts["country"]
+
+
+def _slim(p):
+    loc = p.get("location", {})
+    parts = parse_components(p.get("addressComponents"))
+    return {
+        "google_place_id": p.get("id", ""),
+        "name": (p.get("displayName") or {}).get("text", ""),
+        "address": p.get("formattedAddress", ""),
+        "lat": loc.get("latitude"), "lng": loc.get("longitude"),
+        "place_type": (p.get("primaryTypeDisplayName") or {}).get("text", ""),
+        "district": parts["district"] or parts["locality"],
+        "country": parts["country"], "country_code": parts["country_code"],
+        "hint": destination_hint(parts),
+    }
+
+
+def _extras(p):
+    hours = p.get("regularOpeningHours") or {}
+    return {
+        "google_maps_url": p.get("googleMapsUri", ""),
+        "phone": p.get("internationalPhoneNumber", ""),
+        "website": p.get("websiteUri", ""),
+        "rating": p.get("rating", 0) or 0,
+        "rating_count": p.get("userRatingCount", 0) or 0,
+        "price_level": PRICE.get(p.get("priceLevel", ""), ""),
+        "hours": hours.get("weekdayDescriptions", []),
+        "periods": hours.get("periods", []),
+        "utc_offset": p.get("utcOffsetMinutes"),
+        "photos": [ph["name"] for ph in (p.get("photos") or [])[:8] if PHOTO_NAME.match(ph.get("name", ""))],
+    }
+
+
+# ── calls ──────────────────────────────────────────────────
+async def search_text(query, near=None):
+    body = {"textQuery": query[:200], "maxResultCount": 6}
+    if near:
+        body["locationBias"] = {"circle": {"center": {"latitude": near[0], "longitude": near[1]}, "radius": 2000.0}}
+    resp = await _request("POST", f"{BASE}/places:searchText", json=body, headers=_headers(SEARCH_MASK))
+    return [_slim(p) for p in resp.json().get("places", []) if p.get("location")]
+
+
+async def details(place_id):
+    if not PLACE_ID.match(place_id or ""):
+        raise GoogleError("Invalid place id")
+    resp = await _request("GET", f"{BASE}/places/{place_id}", headers=_headers(DETAIL_MASK))
+    p = resp.json()
+    out = {**_slim(p), **_extras(p), "local_name": "", "local_address": ""}
+    lang = LOCAL_LANG.get(out["country_code"])
+    if lang:
+        try:
+            r = await _request(
+                "GET", f"{BASE}/places/{place_id}", params={"languageCode": lang},
+                headers=_headers("displayName,formattedAddress"),
+            )
+            local = r.json()
+            name = (local.get("displayName") or {}).get("text", "")
+            out["local_name"] = name if name != out["name"] else ""
+            addr = local.get("formattedAddress", "")
+            out["local_address"] = addr if addr != out["address"] else ""
+        except GoogleError:
+            pass
+    return out
+
+
+async def refresh(place_id):
+    if not PLACE_ID.match(place_id or ""):
+        raise GoogleError("Invalid place id")
+    resp = await _request("GET", f"{BASE}/places/{place_id}", headers=_headers(REFRESH_MASK))
+    return _extras(resp.json())
+
+
+async def photo(photo_name, width):
+    if not PHOTO_NAME.match(photo_name or ""):
+        raise GoogleError("Invalid photo")
+    width = max(100, min(int(width), 1600))
+    # Step 1, with the key: ask where the image lives instead of being redirected to it.
+    meta = await _request("GET", f"{BASE}/{photo_name}/media",
+                          params={"maxWidthPx": width, "skipHttpRedirect": "true"}, headers=_headers())
+    try:
+        uri = meta.json().get("photoUri", "")
+    except ValueError:
+        uri = ""
+    host = (urlparse(uri).hostname or "").lower()
+    if not uri.startswith("https://") or not host.endswith((".googleusercontent.com", ".google.com", ".ggpht.com")):
+        raise GoogleError("Unexpected photo response")
+    # Step 2, without the key: fetch the image itself.
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
+            resp = await client.get(uri)
+    except (httpx.RequestError, httpx.InvalidURL):
+        raise GoogleError("Could not reach Google")
+    ctype = resp.headers.get("content-type", "").split(";")[0]
+    if resp.status_code != 200 or not ctype.startswith("image/"):
+        raise GoogleError("Unexpected photo response")
+    return resp.content, ctype
+
+
+# ── Google Maps links (work without an API key) ────────────
+def _maps_host(url):
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return None
+    host = u.hostname.lower()
+    if host == "maps.app.goo.gl":
+        return "short"
+    if host == "goo.gl" and u.path.startswith("/maps"):
+        return "short"
+    if re.fullmatch(r"(www\.|maps\.)?google\.[a-z]{2,3}(\.[a-z]{2})?", host) and (
+        host.startswith("maps.") or u.path.startswith("/maps")
+    ):
+        return "full"
+    return None
+
+
+def is_maps_url(url):
+    return _maps_host(url) is not None
+
+
+def parse_maps_url(url):
+    """Pull a name and coordinates out of a full Google Maps URL."""
+    u = urlparse(url)
+    qs = parse_qs(u.query)
+    name, lat, lng = "", None, None
+    m = re.search(r"/maps/place/([^/@]+)", u.path)
+    if m:
+        name = unquote_plus(m.group(1)).strip()
+    m = re.search(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)", url) or re.search(r"/@(-?\d+\.\d+),(-?\d+\.\d+)", url)
+    if m:
+        lat, lng = float(m.group(1)), float(m.group(2))
+    for key in ("q", "query", "destination"):
+        if key in qs and qs[key]:
+            val = qs[key][0].strip()
+            mm = re.fullmatch(r"(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)", val)
+            if mm and lat is None:
+                lat, lng = float(mm.group(1)), float(mm.group(2))
+            elif not mm and not name:
+                name = val
+    if lat is not None and not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        lat = lng = None
+    if re.fullmatch(r"-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?", name or ""):
+        name = ""
+    return {"name": name[:200], "lat": lat, "lng": lng, "url": url}
+
+
+async def expand_maps_url(url):
+    """Follow a maps.app.goo.gl short link, refusing to leave Google's hosts."""
+    for _ in range(5):
+        kind = _maps_host(url)
+        if kind == "full":
+            return url
+        if kind != "short":
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
+                resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+        except (httpx.RequestError, httpx.InvalidURL, ValueError):
+            return None
+        nxt = resp.headers.get("location")
+        if resp.status_code not in (301, 302, 303, 307, 308) or not nxt:
+            return None
+        url = nxt
+    return None
