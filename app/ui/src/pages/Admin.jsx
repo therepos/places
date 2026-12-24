@@ -144,11 +144,19 @@ export default function Admin() {
 
       {person && (
         <Sheet title={person.display_name} onClose={() => setPerson(null)}>
-          <Option icon="link" label="Create a password reset link" hint="Works once, for 24 hours. You pass it on yourself." onClick={async () => {
-            const p = person; setPerson(null);
-            const res = await call(() => api(`/admin/people/${p.id}/reset-link`, { method: "POST" }));
-            if (res) { setFresh({ title: `Reset link for ${p.display_name}`, url: absolute(res), note: "Send it to them privately. It is shown only now." }); window.scrollTo(0, 0); document.querySelector("main")?.scrollTo?.(0, 0); }
-          }} />
+          <Option icon="link"
+            label={person.can_email ? "Email them a password reset link" : "Create a password reset link"}
+            hint={person.can_email
+              ? `Goes to ${person.email}. You never see the link.`
+              : "They have no confirmed email, so you pass it on yourself. They will be told the admin reset their password."}
+            onClick={async () => {
+              const p = person; setPerson(null);
+              const res = await call(() => api(`/admin/people/${p.id}/reset`, { method: "POST" }));
+              if (!res) return;
+              if (res.emailed) return app.notify(`Reset link emailed to ${p.display_name}`);
+              setFresh({ title: `Reset link for ${p.display_name}`, url: absolute(res), note: "Works once, for 24 hours. Send it to them privately. It is shown only now." });
+              window.scrollTo(0, 0); document.querySelector("main")?.scrollTo?.(0, 0);
+            }} />
           <Option icon={person.disabled ? "check" : "x"} label={person.disabled ? "Enable account" : "Disable account"}
             hint={person.disabled ? "They can sign in again" : "They are signed out and cannot sign in. Nothing is deleted."}
             onClick={() => { const p = person; setPerson(null); call(() => api(`/admin/people/${p.id}`, { method: "PATCH", body: { disabled: !p.disabled } }), p.disabled ? "Account enabled" : "Account disabled"); }} />

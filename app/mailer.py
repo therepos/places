@@ -25,7 +25,10 @@ def enabled():
 def send(to, subject, body):
     """Send one plain-text email. Raises on failure so the caller can decide what to tell the user."""
     host, sender = _env("SMTP_HOST"), _env("SMTP_FROM")
-    security = _env("SMTP_SECURITY", "starttls").lower()
+    # An empty value (a variable passed through but not filled in) must not switch encryption off.
+    security = (_env("SMTP_SECURITY") or "starttls").lower()
+    if security not in ("starttls", "force_tls", "off"):
+        raise ValueError("SMTP_SECURITY must be starttls, force_tls or off")
     port = int(_env("SMTP_PORT") or (465 if security == "force_tls" else 587))
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = f"Travel <{sender}>", to, subject
@@ -38,7 +41,7 @@ def send(to, subject, body):
         client = smtplib.SMTP(host, port, timeout=15)
     with client:
         if security == "starttls":
-            client.starttls(context=context)
+            client.starttls(context=context)  # raises if the server cannot encrypt: never fall back to cleartext
         if _env("SMTP_USERNAME"):
             client.login(_env("SMTP_USERNAME"), os.environ.get("SMTP_PASSWORD", ""))
         client.send_message(msg)

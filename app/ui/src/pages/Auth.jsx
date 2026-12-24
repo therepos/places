@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../store.jsx";
 import { api } from "../api.js";
-import { navigate } from "../router.jsx";
+import { linkToken, navigate } from "../router.jsx";
 import Icon from "../components/Icon.jsx";
 
 /** Everything a signed-out person can do: sign in, join, ask for a reset link, use one. */
-export default function Auth({ path, query }) {
+export default function Auth({ path }) {
   const app = useApp();
-  const token = query.get("token") || "";
+  const [token] = useState(linkToken);
   const start = path === "/join" ? "join" : path === "/reset" ? "reset" : path === "/verify" ? "verify"
     : app.meta.signup.first ? "register" : "login";
   const [view, setView] = useState(start);
@@ -20,7 +20,7 @@ export default function Auth({ path, query }) {
   const go = (next) => { setView(next); setError(""); if (path !== "/") navigate("/", { replace: true }); };
 
   useEffect(() => {
-    if (view === "join") api(`/auth/invite?token=${encodeURIComponent(token)}`).then((r) => setInvite(r.valid)).catch(() => setInvite(false));
+    if (view === "join") api("/auth/invite", { method: "POST", body: { token } }).then((r) => setInvite(r.valid)).catch(() => setInvite(false));
     if (view === "verify") {
       api("/auth/verify", { method: "POST", body: { token } })
         .then(() => { setNote("Your email is confirmed. Sign in to continue."); go("login"); })
@@ -116,6 +116,12 @@ export default function Auth({ path, query }) {
               </p>
             )}
             {error && <p className="error" role="alert">{error}</p>}
+            {view === "login" && /Confirm your email/.test(error) && app.meta.email_enabled && (
+              <button type="button" className="btn ghost block" onClick={() => run(async () => {
+                await api("/auth/resend", { method: "POST", body: { who: form.username } });
+                setNote("If that account is waiting for confirmation, a new link is on its way.");
+              })}>Send the confirmation link again</button>
+            )}
             <button className="btn block" disabled={busy || (view === "join" && invite === null)}>
               {busy ? "One moment…" : { login: "Sign in", register: "Create account", join: "Create account", forgot: "Send reset link", reset: "Change password" }[view]}
             </button>

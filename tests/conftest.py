@@ -122,6 +122,14 @@ def invite(admin_client):
     return admin_client.post("/api/admin/invites").json()["path"].split("token=")[1]
 
 
+def confirm_email(client, outbox, email, password):
+    """Give a signed-in person an address they have proved is theirs."""
+    r = client.patch("/api/auth/profile", json={"email": email, "password": password})
+    assert r.status_code == 200 and r.json()["verification_sent"] is True, r.text
+    assert client.post("/api/auth/verify", json={"token": token_in(outbox[-1])}).status_code == 200
+    outbox.clear()
+
+
 def make_client():
     return TestClient(main.app, follow_redirects=False)
 

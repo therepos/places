@@ -1,6 +1,6 @@
 import { Component, useEffect, useState } from "react";
 import { AppProvider, useApp } from "./store.jsx";
-import { Link, matchRoute, navigate, useLocation } from "./router.jsx";
+import { Link, linkToken, matchRoute, navigate, useLocation } from "./router.jsx";
 import Icon from "./components/Icon.jsx";
 import Auth from "./pages/Auth.jsx";
 import Home from "./pages/Home.jsx";
@@ -83,7 +83,7 @@ function Root() {
   else if (path === "/add") page = <Add />;
   else if (path === "/settings") page = <Settings />;
   else if (path === "/admin") page = <Admin />;
-  else if (path === "/verify") page = <Confirm token={query.get("token") || ""} />;
+  else if (path === "/verify") page = <Confirm />;
   else if (path === "/join") page = <Missing what="invitation" signedIn />;
   else page = <Missing what="page" />;
 
@@ -117,8 +117,9 @@ function Missing({ what, signedIn }) {
 }
 
 /** Confirms an email address from the emailed link, for someone already signed in. */
-function Confirm({ token }) {
+function Confirm() {
   const app = useApp();
+  const [token] = useState(linkToken);
   const [state, setState] = useState("working");
   useEffect(() => {
     api("/auth/verify", { method: "POST", body: { token } })

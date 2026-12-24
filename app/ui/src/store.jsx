@@ -16,6 +16,7 @@ function clearPrivateCaches() {
   } catch { /* not available */ }
 }
 const USER_KEY = "travel:user";
+const LAST_USER_KEY = "travel:last-user"; // survives sign-out, to notice when someone else signs in here
 const stateKey = (id) => `travel:state:${id}`;
 
 function read(key) {
@@ -107,6 +108,7 @@ export function AppProvider({ children }) {
         if (me.user) {
           setUser(me.user);
           write(USER_KEY, me.user);
+          write(LAST_USER_KEY, me.user.id);
           setData(read(stateKey(me.user.id)) || EMPTY);
           // The share landing page handles the capture it was opened for.
           if (location.pathname !== "/share") await flushOutbox();
@@ -163,6 +165,9 @@ export function AppProvider({ children }) {
     signIn: async (mode, body) => {
       const res = await api(`/auth/${mode}`, { method: "POST", body });
       clearPrivateCaches();
+      // Captures queued by whoever used this browser before must not land in this person's inbox.
+      if (read(LAST_USER_KEY) !== res.user.id) await outbox.clear();
+      write(LAST_USER_KEY, res.user.id);
       setUser(res.user);
       write(USER_KEY, res.user);
       setData(read(stateKey(res.user.id)) || EMPTY);
@@ -196,6 +201,8 @@ export function AppProvider({ children }) {
       const res = await api("/auth/register", { method: "POST", body });
       if (res.user) {
         clearPrivateCaches();
+        await outbox.clear();
+        write(LAST_USER_KEY, res.user.id);
         setUser(res.user);
         write(USER_KEY, res.user);
         setData(EMPTY);

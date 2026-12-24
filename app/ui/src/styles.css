@@ -103,6 +103,8 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .card.text { color: var(--mid); font-size: 14px; } .card.text b { color: var(--ink); font-weight: 500; }
 .notice { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; color: var(--mid); margin-bottom: 12px; }
 .notice span { flex: 1; }
+.notice.warn { background: var(--card); border: 1px solid var(--accent); align-items: flex-start; }
+.notice.warn b { color: var(--ink); font-weight: 500; }
 .offline { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--surface2); color: var(--ink); font-size: 13px; padding: 7px 12px; }
 .empty { text-align: center; padding: 56px 24px; max-width: 440px; margin: 0 auto; display: grid; gap: 12px; justify-items: center; }
 .empty h1, .empty h2 { font-weight: 500; font-size: 24px; letter-spacing: -.3px; }

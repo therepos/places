@@ -39,10 +39,10 @@ def main(argv):
             print(f"No account named '{name}'. Run: python manage.py people")
             return 1
         if command == "reset-link":
-            raw = auth.issue_token(conn, "reset", user["id"], hours=1)
+            raw = auth.issue_token(conn, "reset", user["id"], hours=1, origin="cli")
             conn.execute("UPDATE users SET disabled=0, pending=0 WHERE id=?", (user["id"],))
             print("Open this within one hour to choose a new password:")
-            print(f"  {auth.link('/reset', raw) if auth.mailer.base_url() else '<your Travel address>/reset?token=' + raw}")
+            print(f"  {auth.link('/reset', raw) if auth.mailer.base_url() else '<your Travel address>/reset#token=' + raw}")
             return 0
         if command == "make-admin":
             conn.execute("UPDATE users SET role='user' WHERE role='admin'")

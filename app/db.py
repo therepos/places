@@ -61,7 +61,7 @@ PLACE_COLUMNS = [
 USER_COLUMNS = [
     ("role", "TEXT DEFAULT 'user'"), ("email", "TEXT DEFAULT ''"), ("email_verified", "INTEGER DEFAULT 0"),
     ("pending", "INTEGER DEFAULT 0"), ("disabled", "INTEGER DEFAULT 0"), ("last_seen", "TEXT DEFAULT ''"),
-    ("prefs", "TEXT DEFAULT '{}'"), ("google_key", "TEXT DEFAULT ''"),
+    ("prefs", "TEXT DEFAULT '{}'"), ("google_key", "TEXT DEFAULT ''"), ("admin_reset_at", "TEXT DEFAULT ''"),
 ]
 
 # Server-wide choices the admin can change. Stored in the meta table.
@@ -102,8 +102,12 @@ def init_db():
         conn.execute(
             """CREATE TABLE IF NOT EXISTS tokens (
             token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER, created TEXT NOT NULL,
-            expires TEXT NOT NULL, used INTEGER DEFAULT 0)"""
+            expires TEXT NOT NULL, used INTEGER DEFAULT 0, email TEXT DEFAULT '', origin TEXT DEFAULT '')"""
         )
+        token_cols = _columns(conn, "tokens")
+        for col in ("email", "origin"):
+            if col not in token_cols:
+                conn.execute(f"ALTER TABLE tokens ADD COLUMN {col} TEXT DEFAULT ''")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS auth_sessions (
             token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL)"""

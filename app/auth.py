@@ -8,7 +8,7 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -22,7 +22,7 @@ COOKIE = "session"
 SESSION_DAYS = 90
 PBKDF2_ROUNDS = 600_000
 MIN_PASSWORD = 8
-EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s.]{2,}$")
+EMAIL = re.compile(r"^[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$")
 DEFAULT_PREFS = {"theme": "system", "maps_app": "", "units": "km", "radius_km": 40}
 
 
@@ -116,6 +116,7 @@ def user_from_token(token):
             "id": row["id"], "username": row["username"], "display_name": row["display_name"] or row["username"],
             "role": row["role"] or "user", "email": row["email"] or "", "email_verified": bool(row["email_verified"]),
             "prefs": prefs_of(row), "_google_key": row["google_key"] or "",
+            "admin_reset_at": row["admin_reset_at"] or "",
         }
 
 
@@ -147,17 +148,26 @@ def public_user(user):
         "id": user["id"], "username": user["username"], "display_name": user["display_name"], "role": user["role"],
         "email": user["email"], "email_verified": user["email_verified"], "prefs": user["prefs"],
         "google_key_tail": key[-4:] if key else "", "google": bool(google_key_for(user)),
+        # Set when the admin made a reset link that was then used. The person is told at next sign-in.
+        "admin_reset_at": user.get("admin_reset_at", ""),
     }
 
 
 # ── one-time links ─────────────────────────────────────────
-def issue_token(conn, kind, user_id=None, hours=24.0):
+def issue_token(conn, kind, user_id=None, hours=24.0, email="", origin=""):
+    """`email` ties a confirmation link to the address it was sent to. `origin` records who
+    made a reset link: "email" (sent to the person), "admin" or "cli"."""
     raw = secrets.token_urlsafe(32)
     conn.execute(
-        "INSERT INTO tokens (token_hash,kind,user_id,created,expires) VALUES (?,?,?,?,?)",
-        (_hash_token(raw), kind, user_id, _now().isoformat(), (_now() + timedelta(hours=hours)).isoformat()),
+        "INSERT INTO tokens (token_hash,kind,user_id,created,expires,email,origin) VALUES (?,?,?,?,?,?,?)",
+        (_hash_token(raw), kind, user_id, _now().isoformat(), (_now() + timedelta(hours=hours)).isoformat(), email, origin),
     )
     return raw
+
+
+def revoke_links(conn, user_id):
+    """After a password or email change, no older reset or confirmation link may still work."""
+    conn.execute("UPDATE tokens SET used=1 WHERE user_id=? AND kind IN ('reset','verify')", (user_id,))
 
 
 def find_token(conn, raw, kind):
@@ -174,8 +184,9 @@ def spend_token(conn, row):
 
 
 def link(path, raw):
-    """A full link when the public address is known, else a path the browser completes."""
-    return f"{mailer.base_url()}{path}?token={raw}"
+    """A full link when the public address is known, else a path the browser completes.
+    The token rides in the fragment, which browsers never send to a server, so it stays out of access logs."""
+    return f"{mailer.base_url()}{path}#token={raw}"
 
 
 # ── throttling ─────────────────────────────────────────────
@@ -183,22 +194,35 @@ _HITS = {}
 _FAILS = _HITS  # kept under its old name for the tests that clear it
 
 
+def _trusted_proxies():
+    import os
+    nets = []
+    for part in os.environ.get("TRUSTED_PROXY", "").split(","):
+        try:
+            nets.append(ipaddress.ip_network(part.strip(), strict=False))
+        except ValueError:
+            continue
+    return nets
+
+
 def client_ip(request):
-    """The caller's address. Behind a reverse proxy the direct peer is the proxy itself,
-    so when the peer is on a private network use the address the proxy appended last."""
+    """The caller's address, for throttling.
+
+    X-Forwarded-For is believed only when the direct peer is a proxy named in TRUSTED_PROXY,
+    and then only the address that proxy appended last. Anyone else could simply invent the header.
+    """
     peer = request.client.host if request.client else ""
     try:
-        private = ipaddress.ip_address(peer).is_private
+        peer_ip = ipaddress.ip_address(peer)
     except ValueError:
-        private = False
+        return peer or "?"
     forwarded = request.headers.get("x-forwarded-for", "")
-    if private and forwarded:
-        last = forwarded.split(",")[-1].strip()
+    if forwarded and any(peer_ip in net for net in _trusted_proxies()):
         try:
-            return str(ipaddress.ip_address(last))
+            return str(ipaddress.ip_address(forwarded.split(",")[-1].strip()))
         except ValueError:
             pass
-    return peer or "?"
+    return peer
 
 
 def throttle(key, limit, window_s, count=True):
@@ -237,10 +261,18 @@ async def _mail(to, subject, body):
         return False
 
 
+def _mail_quietly(to, subject, body):
+    """Sent after the response has gone, so how long an answer takes says nothing about who has an account."""
+    try:
+        mailer.send(to, subject, body)
+    except Exception:
+        pass
+
+
 def verify_message(conn, user_id, email):
     """Prepare a confirmation email. It is sent after the database work is committed,
     so a slow mail server never holds the database."""
-    raw = issue_token(conn, "verify", user_id, hours=48)
+    raw = issue_token(conn, "verify", user_id, hours=48, email=email)
     return (email, "Confirm your email for Travel",
             f"Open this link to confirm your email address:\n\n{link('/verify', raw)}\n\n"
             "The link works once and expires in 48 hours. If you did not ask for this, ignore this email.")
@@ -295,11 +327,22 @@ def me(request: Request):
     }
 
 
-@router.get("/invite")
-def check_invite(token: str = ""):
+class TokenIn(BaseModel):
+    token: str = Field(max_length=200)
+
+
+@router.post("/invite")
+def check_invite(body: TokenIn):
     """Lets the sign-up page say whether an invitation is still good before the form is filled in."""
     with db() as conn:
-        return {"valid": bool(find_token(conn, token, "invite")), "email_enabled": mailer.enabled()}
+        return {"valid": bool(find_token(conn, body.token, "invite"))}
+
+
+def _confirmed_owner(conn, email, besides=None):
+    """The account that has proved it owns this address, if any."""
+    return conn.execute(
+        "SELECT id FROM users WHERE email=? AND email!='' AND email_verified=1 AND id IS NOT ?", (email, besides)
+    ).fetchone()
 
 
 @router.post("/register")
@@ -318,10 +361,18 @@ async def register(body: Register, request: Request, response: Response):
             raise HTTPException(403, "Sign-up is by invitation")
         # An address is the only way back in after a forgotten password, so ask whenever mail works.
         email = clean_email(body.email, required=by_open_signup or (mailer.enabled() and not first))
+
+        # Sign-ups that never confirmed their address must not hold a name or an address hostage.
+        stale = (_now() - timedelta(hours=48)).date().isoformat()
+        for row in conn.execute("SELECT id FROM users WHERE pending=1 AND (created<? OR (email=? AND email!=''))",
+                                (stale, email)).fetchall():
+            delete_images(erase_user(conn, row["id"]))
+
+        if by_open_signup and _confirmed_owner(conn, email):
+            # Same answer as a fresh sign-up, so this cannot be used to learn who has an account.
+            return {"user": None, "verify": True}
         if conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
             raise HTTPException(409, "Username taken")
-        if email and conn.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
-            raise HTTPException(409, "That email address already has an account")
         cur = conn.execute(
             "INSERT INTO users (username,display_name,password,created,role,email,pending) VALUES (?,?,?,?,?,?,?)",
             (username, body.display_name.strip() or username, hash_password(body.password), today(),
@@ -336,9 +387,12 @@ async def register(body: Register, request: Request, response: Response):
         message = verify_message(conn, uid, email) if email and mailer.enabled() else None
         if not by_open_signup:
             start_session(conn, uid, request, response)
-    if message:
-        await _mail(*message)
+    sent = bool(message) and await _mail(*message)
     if by_open_signup:  # strangers must prove the address works before they get in
+        if not sent:  # without the email they could never get in: do not leave a dead account behind
+            with db() as conn:
+                erase_user(conn, uid)
+            raise HTTPException(502, "We could not send the confirmation email. Try again in a moment.")
         return {"user": None, "verify": True}
     return {"user": public_user(user_from_token(_session_token(response))), "verify": False}
 
@@ -357,7 +411,10 @@ def login(body: Credentials, request: Request, response: Response):
     key = f"login|{client_ip(request)}|{name}"
     throttle(key, MAX_FAILS, WINDOW_S, count=False)
     with db() as conn:
-        user = conn.execute("SELECT * FROM users WHERE username=? OR (email=? AND email!='')", (name, name)).fetchone()
+        # An email signs you in only once you have confirmed it is yours.
+        user = conn.execute(
+            "SELECT * FROM users WHERE username=? OR (email=? AND email!='' AND email_verified=1)", (name, name)
+        ).fetchone()
         # Check a password either way, so the response time does not reveal which usernames exist.
         if not check_password(body.password, user["password"] if user else _DUMMY_HASH) or not user:
             _HITS.setdefault(key, []).append(time.time())
@@ -393,6 +450,7 @@ def change_password(body: PasswordChange, request: Request, response: Response, 
             raise HTTPException(400, "Current password is incorrect")
         conn.execute("UPDATE users SET password=? WHERE id=?", (hash_password(body.new_password), user["id"]))
         conn.execute("DELETE FROM auth_sessions WHERE user_id=?", (user["id"],))  # sign out everywhere
+        revoke_links(conn, user["id"])
         start_session(conn, user["id"], request, response)
     return {"ok": True}
 
@@ -407,31 +465,31 @@ class Reset(BaseModel):
     new_password: str = Field(min_length=MIN_PASSWORD, max_length=200)
 
 
-class TokenIn(BaseModel):
-    token: str = Field(max_length=200)
+def reset_message(conn, user_id, email):
+    raw = issue_token(conn, "reset", user_id, hours=0.5, origin="email")
+    return (email, "Reset your Travel password",
+            f"Open this link to choose a new password:\n\n{link('/reset', raw)}\n\n"
+            "The link works once and expires in 30 minutes. If you did not ask for this, ignore this email.")
 
 
 @router.post("/forgot")
-async def forgot(body: Forgot, request: Request):
-    """Always answers the same way, so it cannot be used to find out who has an account."""
+def forgot(body: Forgot, request: Request, background: BackgroundTasks):
+    """Always answers the same way and in the same time, so it cannot be used to find out who has an account.
+    A link is only ever sent to an address its owner has confirmed."""
     if not mailer.enabled():
         raise HTTPException(400, "Email is not set up on this server. Ask the admin for a reset link.")
     throttle(f"forgot|{client_ip(request)}", 5, 3600)
     email = (body.email or "").strip().lower()
-    message = None
     with db() as conn:
-        user = conn.execute("SELECT id, email FROM users WHERE email=? AND email!='' AND disabled=0", (email,)).fetchone()
+        user = conn.execute(
+            "SELECT id, email FROM users WHERE email=? AND email!='' AND email_verified=1 AND disabled=0", (email,)
+        ).fetchone()
         if user:
             try:
                 throttle(f"forgot-user|{user['id']}", 3, 3600)
             except HTTPException:
                 return {"ok": True}
-            raw = issue_token(conn, "reset", user["id"], hours=0.5)
-            message = (user["email"], "Reset your Travel password",
-                       f"Open this link to choose a new password:\n\n{link('/reset', raw)}\n\n"
-                       "The link works once and expires in 30 minutes. If you did not ask for this, ignore this email.")
-    if message:
-        await _mail(*message)
+            background.add_task(_mail_quietly, *reset_message(conn, user["id"], user["email"]))
     return {"ok": True}
 
 
@@ -441,9 +499,13 @@ def reset(body: Reset):
         row = find_token(conn, body.token, "reset")
         if not row:
             raise HTTPException(400, "This reset link is no longer valid. Ask for a new one.")
-        conn.execute("UPDATE users SET password=? WHERE id=?", (hash_password(body.new_password), row["user_id"]))
-        conn.execute("DELETE FROM auth_sessions WHERE user_id=?", (row["user_id"],))
-        spend_token(conn, row)
+        uid = row["user_id"]
+        conn.execute("UPDATE users SET password=? WHERE id=?", (hash_password(body.new_password), uid))
+        conn.execute("DELETE FROM auth_sessions WHERE user_id=?", (uid,))
+        revoke_links(conn, uid)  # including this one
+        if row["origin"] == "admin":
+            # The admin could have used this link themselves. The person must be able to tell.
+            conn.execute("UPDATE users SET admin_reset_at=? WHERE id=?", (today(), uid))
     return {"ok": True}
 
 
@@ -451,25 +513,38 @@ def reset(body: Reset):
 def verify(body: TokenIn):
     with db() as conn:
         row = find_token(conn, body.token, "verify")
-        if not row:
-            raise HTTPException(400, "This confirmation link is no longer valid. Sign in and ask for a new one.")
-        conn.execute("UPDATE users SET email_verified=1, pending=0 WHERE id=?", (row["user_id"],))
+        user = conn.execute("SELECT id, email FROM users WHERE id=?", (row["user_id"],)).fetchone() if row else None
+        # The link confirms one address. If the account has since moved to another, it confirms nothing.
+        if not user or not row["email"] or row["email"] != user["email"] or _confirmed_owner(conn, user["email"], user["id"]):
+            raise HTTPException(400, "This confirmation link is no longer valid. Save your email again to get a new one.")
+        conn.execute("UPDATE users SET email_verified=1, pending=0 WHERE id=?", (user["id"],))
+        # Nobody else may keep holding this address unconfirmed.
+        conn.execute("UPDATE users SET email='' WHERE email=? AND id!=? AND email_verified=0", (user["email"], user["id"]))
         spend_token(conn, row)
     return {"ok": True}
 
 
+class Resend(BaseModel):
+    who: str = Field(max_length=254)
+
+
 @router.post("/resend")
-async def resend(body: Forgot, request: Request):
-    """Send the confirmation email again. Same answer whether or not the address is known."""
+def resend(body: Resend, request: Request, background: BackgroundTasks):
+    """Send the confirmation email again, by username or address. Same answer whether or not it is known."""
     if not mailer.enabled():
         raise HTTPException(400, "Email is not set up on this server.")
     throttle(f"resend|{client_ip(request)}", 5, 3600)
-    email = (body.email or "").strip().lower()
+    who = (body.who or "").strip().lower()
     with db() as conn:
-        user = conn.execute("SELECT id, email FROM users WHERE email=? AND email!='' AND email_verified=0", (email,)).fetchone()
-        message = verify_message(conn, user["id"], user["email"]) if user else None
-    if message:
-        await _mail(*message)
+        user = conn.execute(
+            "SELECT id, email FROM users WHERE (username=? OR email=?) AND email!='' AND email_verified=0", (who, who)
+        ).fetchone()
+        if user:
+            try:
+                throttle(f"verify-user|{user['id']}", 5, 3600)
+            except HTTPException:
+                return {"ok": True}
+            background.add_task(_mail_quietly, *verify_message(conn, user["id"], user["email"]))
     return {"ok": True}
 
 
@@ -477,6 +552,7 @@ async def resend(body: Forgot, request: Request):
 class Profile(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=60)
     email: str | None = Field(default=None, max_length=254)
+    password: str = Field(default="", max_length=200)  # needed to change the email
     theme: str | None = Field(default=None, pattern="^(system|light|dark)$")
     maps_app: str | None = Field(default=None, pattern="^(google|amap|apple|)$")
     units: str | None = Field(default=None, pattern="^(km|mi)$")
@@ -487,6 +563,18 @@ class Profile(BaseModel):
 async def update_profile(body: Profile, request: Request, user=Depends(current_user)):
     message = None
     with db() as conn:
+        if body.email is not None:
+            email = clean_email(body.email)
+            if email != user["email"]:
+                # The email is the way back into the account, so changing it needs more than a borrowed session.
+                row = conn.execute("SELECT password FROM users WHERE id=?", (user["id"],)).fetchone()
+                if not check_password(body.password, row["password"]):
+                    raise HTTPException(400, "Enter your current password to change your email")
+                conn.execute("UPDATE users SET email=?, email_verified=0 WHERE id=?", (email, user["id"]))
+                revoke_links(conn, user["id"])
+                if email and mailer.enabled():
+                    throttle(f"verify-user|{user['id']}", 5, 3600)
+                    message = verify_message(conn, user["id"], email)
         if body.display_name is not None:
             conn.execute("UPDATE users SET display_name=? WHERE id=?", (body.display_name.strip(), user["id"]))
         prefs = dict(user["prefs"])
@@ -494,17 +582,15 @@ async def update_profile(body: Profile, request: Request, user=Depends(current_u
             if getattr(body, key) is not None:
                 prefs[key] = getattr(body, key)
         conn.execute("UPDATE users SET prefs=? WHERE id=?", (json.dumps(prefs), user["id"]))
-        if body.email is not None:
-            email = clean_email(body.email)
-            if email != user["email"]:
-                if email and conn.execute("SELECT 1 FROM users WHERE email=? AND id!=?", (email, user["id"])).fetchone():
-                    raise HTTPException(409, "That email address already has an account")
-                conn.execute("UPDATE users SET email=?, email_verified=0 WHERE id=?", (email, user["id"]))
-                if email and mailer.enabled():
-                    throttle(f"verify-user|{user['id']}", 5, 3600)
-                    message = verify_message(conn, user["id"], email)
     sent = bool(message) and await _mail(*message)
     return {"user": public_user(lookup_user(request)), "verification_sent": sent}
+
+
+@router.post("/seen-reset-notice")
+def seen_reset_notice(request: Request, user=Depends(current_user)):
+    with db() as conn:
+        conn.execute("UPDATE users SET admin_reset_at='' WHERE id=?", (user["id"],))
+    return {"user": public_user(lookup_user(request))}
 
 
 class KeyIn(BaseModel):

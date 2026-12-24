@@ -29,7 +29,8 @@ def overview():
         people = [
             {"id": r["id"], "username": r["username"], "display_name": r["display_name"] or r["username"],
              "email": r["email"] or "", "role": r["role"] or "user", "disabled": bool(r["disabled"]),
-             "pending": bool(r["pending"]), "created": r["created"], "last_seen": r["last_seen"] or ""}
+             "pending": bool(r["pending"]), "created": r["created"], "last_seen": r["last_seen"] or "",
+             "can_email": bool(mailer.enabled() and r["email"] and r["email_verified"])}
             for r in conn.execute("SELECT * FROM users ORDER BY id")
         ]
         invites = [
@@ -64,7 +65,7 @@ def create_invite():
         days = int(get_setting(conn, "invite_days"))
         raw = auth.issue_token(conn, "invite", None, hours=24 * days)
     # The link is shown once. Only its hash is stored.
-    return {"path": f"/join?token={raw}", "link": auth.link("/join", raw) if mailer.base_url() else "", "days": days}
+    return {"path": f"/join#token={raw}", "link": auth.link("/join", raw) if mailer.base_url() else "", "days": days}
 
 
 @router.delete("/invites/{invite_id}")
@@ -85,13 +86,28 @@ def _person(conn, user_id, admin):
     return row
 
 
-@router.post("/people/{user_id}/reset-link")
-def reset_link(user_id: int, admin=Depends(auth.require_admin)):
-    """A one-time link the admin passes on by hand, for when email is not set up or did not arrive."""
+@router.post("/people/{user_id}/reset")
+async def reset_for(user_id: int, admin=Depends(auth.require_admin)):
+    """Help someone back in.
+
+    When they can be emailed, the link goes to them and the admin never sees it. Otherwise the
+    admin gets a link to pass on by hand. That link could also be used by the admin, so using
+    it marks the account, and the person is told the next time they sign in.
+    """
     with db() as conn:
-        _person(conn, user_id, admin)
-        raw = auth.issue_token(conn, "reset", user_id, hours=24)
-    return {"path": f"/reset?token={raw}", "link": auth.link("/reset", raw) if mailer.base_url() else "", "hours": 24}
+        row = _person(conn, user_id, admin)
+        if mailer.enabled() and row["email"] and row["email_verified"]:
+            message = auth.reset_message(conn, user_id, row["email"])
+            link = None
+        else:
+            raw = auth.issue_token(conn, "reset", user_id, hours=24, origin="admin")
+            message = None
+            link = {"path": f"/reset#token={raw}", "link": auth.link("/reset", raw) if mailer.base_url() else "", "hours": 24}
+    if message:
+        if not await auth._mail(*message):
+            raise HTTPException(502, "The reset email could not be sent. Check the mail settings.")
+        return {"emailed": True}
+    return {"emailed": False, **link}
 
 
 class PersonPatch(BaseModel):

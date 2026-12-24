@@ -7,7 +7,7 @@ import sys
 
 import auth
 import mailer
-from conftest import KEYS_USED, invite, make_client, token_in
+from conftest import KEYS_USED, confirm_email, invite, make_client, token_in
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 NEW = {"username": "carol", "password": "carol-pass-1"}
@@ -18,7 +18,7 @@ def test_first_account_is_the_admin_and_later_ones_are_not(alice, bob):
     assert bob.get("/api/auth/me").json()["user"]["role"] == "user"
     for method, path in [("GET", "/api/admin/overview"), ("POST", "/api/admin/invites"),
                          ("PATCH", "/api/admin/settings"), ("DELETE", "/api/admin/people/1"),
-                         ("POST", "/api/admin/people/1/reset-link"), ("POST", "/api/admin/test-email")]:
+                         ("POST", "/api/admin/people/1/reset"), ("POST", "/api/admin/test-email")]:
         assert bob.request(method, path, json={}).status_code == 403, path
 
 
@@ -29,7 +29,8 @@ def test_admin_sees_who_is_here_but_nothing_they_saved(alice, bob, fake_google):
     assert page.status_code == 200
     people = {p["username"]: p for p in page.json()["people"]}
     assert set(people) == {"alice", "bob"}
-    assert set(people["bob"]) == {"id", "username", "display_name", "email", "role", "disabled", "pending", "created", "last_seen"}
+    assert set(people["bob"]) == {"id", "username", "display_name", "email", "role", "disabled", "pending", "created",
+                                  "last_seen", "can_email"}
     for secret in ("secret bar", "do not tell", "instagram.com/p/private", "hidden"):
         assert secret not in page.text
     # Nothing else the admin can call returns another person's data either.
@@ -40,10 +41,10 @@ def test_admin_sees_who_is_here_but_nothing_they_saved(alice, bob, fake_google):
 def test_invitation_works_once_and_can_be_withdrawn(alice):
     token = invite(alice)
     with make_client() as c:
-        assert c.get(f"/api/auth/invite?token={token}").json()["valid"] is True
+        assert c.post("/api/auth/invite", json={"token": token}).json()["valid"] is True
         assert c.post("/api/auth/register", json={**NEW, "invite": token}).status_code == 200
     with make_client() as c:
-        assert c.get(f"/api/auth/invite?token={token}").json()["valid"] is False
+        assert c.post("/api/auth/invite", json={"token": token}).json()["valid"] is False
         assert c.post("/api/auth/register", json={"username": "dave", "password": "dave-pass-12", "invite": token}).status_code == 403
 
     second = invite(alice)
@@ -70,7 +71,7 @@ def test_open_signup_needs_email_and_confirmation(alice, outbox):
         assert c.post("/api/auth/register", json=NEW).status_code == 400  # no email given
         r = c.post("/api/auth/register", json={**NEW, "email": "Carol@Example.test"})
         assert r.json() == {"user": None, "verify": True} and "session" not in c.cookies
-        assert outbox[-1]["to"] == "carol@example.test" and "https://travel.example.test/verify?token=" in outbox[-1]["body"]
+        assert outbox[-1]["to"] == "carol@example.test" and "https://travel.example.test/verify#token=" in outbox[-1]["body"]
 
         blocked = c.post("/api/auth/login", json=NEW)
         assert blocked.status_code == 403 and "Confirm your email" in blocked.json()["detail"]
@@ -78,10 +79,13 @@ def test_open_signup_needs_email_and_confirmation(alice, outbox):
         assert c.post("/api/auth/verify", json={"token": token_in(outbox[-1])}).status_code == 400  # works once
         assert c.post("/api/auth/login", json=NEW).status_code == 200
         assert c.get("/api/auth/me").json()["user"]["email_verified"] is True
-    # The same address cannot be used twice.
+    # The same address cannot be used twice, and the answer does not say why.
+    sent = len(outbox)
     with make_client() as c:
         again = c.post("/api/auth/register", json={"username": "carol2", "password": "carol-pass-1", "email": "carol@example.test"})
-        assert again.status_code == 409
+        assert again.status_code == 200 and again.json() == {"user": None, "verify": True}
+    assert len(outbox) == sent
+    assert [p["username"] for p in alice.get("/api/admin/overview").json()["people"]] == ["alice", "carol"]
 
 
 def test_open_signup_cannot_be_switched_on_without_email(alice, anon):
@@ -99,15 +103,14 @@ def test_open_signup_closes_again_if_email_stops_working(alice, outbox, monkeypa
 
 
 def test_forgotten_password_by_email(alice, bob, outbox):
-    assert bob.patch("/api/auth/profile", json={"email": "bob@example.test"}).json()["verification_sent"] is True
-    outbox.clear()
+    confirm_email(bob, outbox, "bob@example.test", "bob-pass-12")
     with make_client() as c:
         # Same answer for a known and an unknown address.
         known = c.post("/api/auth/forgot", json={"email": "BOB@example.test"})
         unknown = c.post("/api/auth/forgot", json={"email": "nobody@example.test"})
         assert known.json() == unknown.json() == {"ok": True} and len(outbox) == 1
         token = token_in(outbox[0])
-        assert "https://travel.example.test/reset?token=" in outbox[0]["body"]
+        assert "https://travel.example.test/reset#token=" in outbox[0]["body"]
 
         assert c.post("/api/auth/reset", json={"token": token, "new_password": "short"}).status_code == 422
         assert c.post("/api/auth/reset", json={"token": token, "new_password": "bob-new-pass-1"}).status_code == 200
@@ -118,8 +121,7 @@ def test_forgotten_password_by_email(alice, bob, outbox):
 
 
 def test_reset_links_are_built_from_the_configured_address_not_the_request(bob, outbox):
-    bob.patch("/api/auth/profile", json={"email": "bob@example.test"})
-    outbox.clear()
+    confirm_email(bob, outbox, "bob@example.test", "bob-pass-12")
     with make_client() as c:
         c.post("/api/auth/forgot", json={"email": "bob@example.test"}, headers={"Host": "evil.example", "X-Forwarded-Host": "evil.example"})
     assert "evil.example" not in outbox[0]["body"] and "https://travel.example.test/reset" in outbox[0]["body"]
@@ -131,8 +133,7 @@ def test_forgot_without_email_configured_says_so(anon):
 
 
 def test_forgot_is_throttled(bob, outbox):
-    bob.patch("/api/auth/profile", json={"email": "bob@example.test"})
-    outbox.clear()
+    confirm_email(bob, outbox, "bob@example.test", "bob-pass-12")
     with make_client() as c:
         codes = [c.post("/api/auth/forgot", json={"email": "bob@example.test"}).status_code for _ in range(7)]
     assert codes[:5] == [200] * 5 and codes[5:] == [429, 429]
@@ -141,12 +142,15 @@ def test_forgot_is_throttled(bob, outbox):
 
 def test_admin_reset_link_when_there_is_no_email(alice, bob):
     bob_id = next(p["id"] for p in alice.get("/api/admin/overview").json()["people"] if p["username"] == "bob")
-    r = alice.post(f"/api/admin/people/{bob_id}/reset-link").json()
-    assert r["path"].startswith("/reset?token=") and r["link"] == ""  # no public address known: the browser fills it in
+    r = alice.post(f"/api/admin/people/{bob_id}/reset").json()
+    assert r["emailed"] is False and r["path"].startswith("/reset#token=") and r["link"] == ""  # the browser adds the address
     token = r["path"].split("token=")[1]
     with make_client() as c:
         assert c.post("/api/auth/reset", json={"token": token, "new_password": "bob-new-pass-1"}).status_code == 200
-        assert c.post("/api/auth/login", json={"username": "bob", "password": "bob-new-pass-1"}).status_code == 200
+        signed_in = c.post("/api/auth/login", json={"username": "bob", "password": "bob-new-pass-1"})
+        # The admin could have used that link themselves, so bob is told it happened.
+        assert signed_in.json()["user"]["admin_reset_at"]
+        assert c.post("/api/auth/seen-reset-notice").json()["user"]["admin_reset_at"] == ""
     # An invitation cannot be used as a reset link, or the other way round.
     with make_client() as c:
         assert c.post("/api/auth/reset", json={"token": invite(alice), "new_password": "whatever-123"}).status_code == 400
@@ -255,7 +259,7 @@ def test_invited_person_is_asked_for_email_when_mail_works(alice, outbox):
 
 def test_admin_email_test(alice, outbox):
     assert alice.post("/api/admin/test-email").status_code == 400  # no address of her own yet
-    alice.patch("/api/auth/profile", json={"email": "alice@example.test"})
+    alice.patch("/api/auth/profile", json={"email": "alice@example.test", "password": "alice-pass-1"})
     outbox.clear()
     assert alice.post("/api/admin/test-email").json() == {"ok": True, "sent_to": "alice@example.test"}
     assert outbox[0]["subject"] == "Travel email test"
@@ -307,3 +311,134 @@ def test_secret_key_file_is_private(alice, bob, fake_google):
     with make_client() as c:
         for url in ("/secret.key", "/..%2fdata%2fsecret.key", f"/{path}"):
             assert open(path, "rb").read() not in c.get(url).content
+
+
+# ── findings from the independent security review ─────────────────────────
+def test_admin_never_holds_a_reset_link_when_the_person_can_be_emailed(alice, bob, outbox):
+    confirm_email(bob, outbox, "bob@example.test", "bob-pass-12")
+    bob_id = next(p["id"] for p in alice.get("/api/admin/overview").json()["people"] if p["username"] == "bob")
+    r = alice.post(f"/api/admin/people/{bob_id}/reset")
+    assert r.json() == {"emailed": True} and "token" not in r.text
+    assert outbox[-1]["to"] == "bob@example.test" and "/reset#token=" in outbox[-1]["body"]
+    with make_client() as c:
+        c.post("/api/auth/reset", json={"token": token_in(outbox[-1]), "new_password": "bob-new-pass-1"})
+        # Bob did it himself from his own inbox, so there is nothing to warn him about.
+        assert c.post("/api/auth/login", json={"username": "bob", "password": "bob-new-pass-1"}).json()["user"]["admin_reset_at"] == ""
+
+
+def test_changing_email_needs_the_password(bob, outbox):
+    assert bob.patch("/api/auth/profile", json={"email": "new@example.test"}).status_code == 400
+    assert bob.patch("/api/auth/profile", json={"email": "new@example.test", "password": "wrong"}).status_code == 400
+    assert bob.get("/api/auth/me").json()["user"]["email"] == ""
+    assert bob.patch("/api/auth/profile", json={"email": "new@example.test", "password": "bob-pass-12"}).status_code == 200
+    assert bob.patch("/api/auth/profile", json={"units": "mi"}).status_code == 200  # other settings need no password
+
+
+def test_reset_emails_only_go_to_a_confirmed_address(bob, outbox):
+    bob.patch("/api/auth/profile", json={"email": "typo@example.test", "password": "bob-pass-12"})
+    outbox.clear()
+    with make_client() as c:
+        assert c.post("/api/auth/forgot", json={"email": "typo@example.test"}).json() == {"ok": True}
+        assert outbox == []  # a mistyped address must not receive the way into the account
+        assert c.post("/api/auth/login", json={"username": "typo@example.test", "password": "bob-pass-12"}).status_code == 401
+        assert c.post("/api/auth/login", json={"username": "bob", "password": "bob-pass-12"}).status_code == 200
+
+
+def test_confirmation_link_only_confirms_the_address_it_was_sent_to(bob, outbox):
+    bob.patch("/api/auth/profile", json={"email": "mine@example.test", "password": "bob-pass-12"})
+    old = token_in(outbox[-1])
+    bob.patch("/api/auth/profile", json={"email": "victim@corp.test", "password": "bob-pass-12"})
+    assert bob.post("/api/auth/verify", json={"token": old}).status_code == 400
+    assert bob.get("/api/auth/me").json()["user"]["email_verified"] is False
+
+
+def test_nobody_can_hold_someone_elses_address_hostage(alice, bob, outbox):
+    alice.patch("/api/admin/settings", json={"signup_mode": "open"})
+    # Bob claims an address that is not his, and a stranger starts a sign-up with it. Neither confirms.
+    bob.patch("/api/auth/profile", json={"email": "victim@corp.test", "password": "bob-pass-12"})
+    with make_client() as c:
+        c.post("/api/auth/register", json={"username": "squatter", "password": "long-enough-1", "email": "victim@corp.test"})
+    # The real owner can still sign up, with the name the squatter took as well.
+    with make_client() as c:
+        r = c.post("/api/auth/register", json={"username": "squatter", "password": "victim-pass-1", "email": "victim@corp.test"})
+        assert r.json() == {"user": None, "verify": True}
+        assert c.post("/api/auth/verify", json={"token": token_in(outbox[-1])}).status_code == 200
+        assert c.post("/api/auth/login", json={"username": "victim@corp.test", "password": "victim-pass-1"}).status_code == 200
+    assert bob.get("/api/auth/me").json()["user"]["email"] == ""  # his unconfirmed claim is gone
+
+
+def test_old_links_die_when_the_password_or_email_changes(alice, bob):
+    bob_id = next(p["id"] for p in alice.get("/api/admin/overview").json()["people"] if p["username"] == "bob")
+    link = lambda: alice.post(f"/api/admin/people/{bob_id}/reset").json()["path"].split("token=")[1]
+    first, second = link(), link()
+    bob.post("/api/auth/password", json={"current_password": "bob-pass-12", "new_password": "bob-pass-13"})
+    with make_client() as c:
+        assert c.post("/api/auth/reset", json={"token": first, "new_password": "attacker-pass-1"}).status_code == 400
+    third = link()
+    bob.patch("/api/auth/profile", json={"email": "b@example.test", "password": "bob-pass-13"})
+    with make_client() as c:
+        assert c.post("/api/auth/reset", json={"token": third, "new_password": "attacker-pass-1"}).status_code == 400
+    fourth, fifth = link(), link()
+    with make_client() as c:
+        assert c.post("/api/auth/reset", json={"token": fourth, "new_password": "bob-pass-14"}).status_code == 200
+        assert c.post("/api/auth/reset", json={"token": fifth, "new_password": "attacker-pass-1"}).status_code == 400  # one use ends them all
+    assert second  # issued before the password change, covered by `first`
+
+
+def test_open_signup_that_cannot_send_mail_leaves_nothing_behind(alice, outbox, monkeypatch):
+    alice.patch("/api/admin/settings", json={"signup_mode": "open"})
+    def broken(*a):
+        raise OSError("mail server down")
+    monkeypatch.setattr(mailer, "send", broken)
+    with make_client() as c:
+        assert c.post("/api/auth/register", json={**NEW, "email": "carol@example.test"}).status_code == 502
+    assert [p["username"] for p in alice.get("/api/admin/overview").json()["people"]] == ["alice"]
+    monkeypatch.setattr(mailer, "send", lambda to, subject, body: outbox.append({"to": to, "subject": subject, "body": body}))
+    with make_client() as c:
+        assert c.post("/api/auth/register", json={**NEW, "email": "carol@example.test"}).json()["verify"] is True
+
+
+def test_confirmation_can_be_sent_again(alice, outbox):
+    alice.patch("/api/admin/settings", json={"signup_mode": "open"})
+    with make_client() as c:
+        c.post("/api/auth/register", json={**NEW, "email": "carol@example.test"})
+        outbox.clear()
+        assert c.post("/api/auth/resend", json={"who": "carol"}).json() == {"ok": True}
+        assert c.post("/api/auth/resend", json={"who": "nobody"}).json() == {"ok": True}
+        assert len(outbox) == 1
+        assert c.post("/api/auth/verify", json={"token": token_in(outbox[0])}).status_code == 200
+
+
+def test_email_addresses_are_checked_strictly(bob):
+    for bad in ("victim@x.test,foo.bar", "a b@x.test", "a@b", "<a@b.test>", "a@b.test\nBcc: x@y.test", "a;b@x.test"):
+        assert bob.patch("/api/auth/profile", json={"email": bad, "password": "bob-pass-12"}).status_code == 400, bad
+    assert bob.patch("/api/auth/profile", json={"email": "First.Last+tag@Sub.Example.co", "password": "bob-pass-12"}).status_code == 200
+
+
+def test_mail_is_encrypted_unless_switched_off_on_purpose(monkeypatch):
+    calls = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None, context=None): calls.append(("connect", port))
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self, context=None): calls.append("starttls")
+        def login(self, u, p): calls.append("login")
+        def send_message(self, m): calls.append("send")
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.test"); monkeypatch.setenv("SMTP_FROM", "t@example.test")
+    monkeypatch.setenv("SMTP_USERNAME", "u"); monkeypatch.setenv("SMTP_PASSWORD", "p")
+    for value in ("", "starttls", None):  # an empty setting must not turn encryption off
+        calls.clear()
+        monkeypatch.delenv("SMTP_SECURITY", raising=False) if value is None else monkeypatch.setenv("SMTP_SECURITY", value)
+        mailer.send("a@b.test", "s", "b")
+        assert calls == [("connect", 587), "starttls", "login", "send"], value
+    calls.clear(); monkeypatch.setenv("SMTP_SECURITY", "off")
+    mailer.send("a@b.test", "s", "b")
+    assert "starttls" not in calls
+    monkeypatch.setenv("SMTP_SECURITY", "nonsense")
+    try:
+        mailer.send("a@b.test", "s", "b"); assert False
+    except ValueError:
+        pass

@@ -231,13 +231,18 @@ def _req(peer, forwarded=None):
     return type("R", (), {"client": type("C", (), {"host": peer}), "headers": headers})
 
 
-def test_caller_address_behind_a_proxy():
-    # Direct visitor: the peer is the caller, and a header they send is ignored.
-    assert auth.client_ip(_req("8.8.8.8")) == "8.8.8.8"
+def test_caller_address_behind_a_proxy(monkeypatch):
+    # Nobody is believed by default, not even a caller on the local network.
+    monkeypatch.delenv("TRUSTED_PROXY", raising=False)
     assert auth.client_ip(_req("8.8.8.8", "10.0.0.1")) == "8.8.8.8"
-    # Behind a proxy on a private network: the address the proxy appended last is the caller.
+    assert auth.client_ip(_req("172.18.0.2", "198.51.100.7")) == "172.18.0.2"
+    assert auth.client_ip(_req("127.0.0.1", "198.51.100.7")) == "127.0.0.1"
+    # Only the named proxy is believed, and only for the address it appended last.
+    monkeypatch.setenv("TRUSTED_PROXY", "172.18.0.2, 10.9.0.0/24, nonsense")
     assert auth.client_ip(_req("172.18.0.2", "198.51.100.7")) == "198.51.100.7"
     assert auth.client_ip(_req("172.18.0.2", "1.2.3.4, 198.51.100.7")) == "198.51.100.7"  # a spoofed first hop is ignored
+    assert auth.client_ip(_req("10.9.0.77", "198.51.100.8")) == "198.51.100.8"
+    assert auth.client_ip(_req("172.18.0.3", "198.51.100.7")) == "172.18.0.3"  # a neighbour of the proxy is not the proxy
     assert auth.client_ip(_req("172.18.0.2", "garbage")) == "172.18.0.2"
     assert auth.client_ip(_req("172.18.0.2")) == "172.18.0.2"
 

@@ -21,6 +21,8 @@ export default function Settings() {
   const file = useRef(null);
   const [name, setName] = useState(user.display_name);
   const [email, setEmail] = useState(user.email);
+  const [emailPw, setEmailPw] = useState("");
+  const emailChanged = email.trim().toLowerCase() !== user.email;
   const [pw, setPw] = useState(null); // null = closed
   const [pwError, setPwError] = useState("");
   const [key, setKey] = useState("");
@@ -90,16 +92,29 @@ export default function Settings() {
             <button className="btn ghost small" disabled={name.trim() === user.display_name}>Save</button>
           </div>
         </form>
-        <form className="card" onSubmit={(e) => { e.preventDefault(); save({ email }, (res) => res.verification_sent ? "Saved. Check your inbox to confirm it." : "Email saved"); }}>
-          <div className="field-row form">
+        <form className="card" onSubmit={async (e) => {
+          e.preventDefault();
+          await save({ email, password: emailPw }, (res) => res.verification_sent ? "Saved. Open the link we emailed you to confirm it." : "Email saved");
+          setEmailPw("");
+        }}>
+          <div className="form">
             <label><span>Email{user.email && (user.email_verified ? <span className="tag ok">Confirmed</span> : <span className="tag">Not confirmed</span>)}</span>
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} placeholder="you@example.com" autoComplete="email" />
             </label>
-            <button className="btn ghost small" disabled={email.trim().toLowerCase() === user.email}>Save</button>
+            {emailChanged && (
+              <div className="field-row">
+                <label>Your password, to confirm the change
+                  <input type="password" value={emailPw} onChange={(e) => setEmailPw(e.target.value)} autoComplete="current-password" required />
+                </label>
+                <button className="btn small">Save</button>
+              </div>
+            )}
           </div>
-          <p className="hint">{app.meta.email_enabled
-            ? "Used to reset a forgotten password. Nothing else is sent."
-            : "This server cannot send email yet, so a forgotten password is reset by the admin."}</p>
+          <p className="hint">{!app.meta.email_enabled
+            ? "This server cannot send email yet, so a forgotten password is reset by the admin."
+            : user.email && !user.email_verified
+              ? "Not confirmed yet. Until you open the link we sent, this address cannot be used to reset your password or to sign in."
+              : "Used to reset a forgotten password. Nothing else is sent."}</p>
         </form>
         {pw === null ? (
           <button className="card link" onClick={() => setPw({ current: "", next: "", again: "" })}>Change password <Icon name="chevron" size={16} /></button>

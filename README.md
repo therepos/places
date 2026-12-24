@@ -32,8 +32,10 @@ Each person has their own account and sees only their own places, destinations a
 
 - **Joining.** The admin creates an invitation link under Settings, then People and sign-up. Each link lets one person in. The admin can instead open sign-up to anyone, once email is set up.
 - **What the admin sees.** Name, username, email, when each person joined and was last seen. Nothing they saved, and not their Google key.
-- **What the admin can do.** Create a password reset link for someone, disable an account, or remove an account with everything in it.
+- **What the admin can do.** Help someone reset a password, disable an account, or remove an account with everything in it.
+- **Resetting someone's password.** If the person has a confirmed email, the reset link is emailed to them and the admin never sees it. If not, the admin gets a link to pass on by hand. That link could also be used by the admin, so the person is told at their next sign-in that the admin reset their password. Set up email to close that gap.
 - **What the admin cannot be stopped from doing.** Whoever runs the server can read the database file directly. The separation is inside the app, not from the server's owner.
+- **Confirmed email.** An address only counts once its owner opens the link sent to it. Until then it cannot receive reset links or be used to sign in, so a mistyped address is harmless.
 - **Each person can** change their name, email and password, choose light or dark, km or miles, a default map app, add their own Google key, download a backup, and delete their account.
 
 If the admin is locked out, run this on the server and open the link it prints:
@@ -57,11 +59,14 @@ Email lets people reset a forgotten password themselves, and is required before 
 
 Then use "Send a test email" on the People and sign-up page. Without email, the admin resets a forgotten password by creating a link for that person.
 
+Mail is always sent encrypted unless `SMTP_SECURITY` is set to `off` on purpose.
+
 ### HTTPS is needed for the good parts
 
 Installing the app on a phone, receiving shares from other apps and offline use all require HTTPS. Put the container behind a reverse proxy or tunnel that provides it (Caddy, Nginx Proxy Manager, Tailscale Serve, Cloudflare Tunnel).
 
 - The proxy should send `X-Forwarded-Proto: https` and `X-Forwarded-For`. If it cannot send the first, set `COOKIE_SECURE=1`.
+- Set `TRUSTED_PROXY` to the proxy's address, for example `192.168.1.10`. Sign-in throttling then counts each visitor separately. Without it every visitor appears to come from the proxy, so repeated wrong passwords for one username can briefly lock that username for everyone.
 - Expose only the proxy to the internet, not port 3610. If the proxy runs on the same host, change the port mapping to `127.0.0.1:3610:8000`.
 - Over plain HTTP on your home network the app still works, but the session cookie is not marked Secure.
 
@@ -89,7 +94,8 @@ The key stays on the server. It is sent to Google in a request header only, neve
 |---|---|---|
 | `GOOGLE_PLACES_API_KEY` | empty | Google lookup for the admin. Everyone else adds their own key in Settings |
 | `DOMAIN`, `SMTP_*` | empty | Email, see above |
-| `SECRET_KEY` | generated | Encrypts stored Google keys. If unset, a key file is created in the data folder |
+| `SECRET_KEY` | generated | Encrypts stored Google keys. If unset, a key file is created in the data folder, next to the database. Set this instead if you want a copy of the data folder alone to be useless for reading keys |
+| `TRUSTED_PROXY` | empty | Address or network of your reverse proxy, comma separated. Only it is believed about a visitor's address |
 | `COOKIE_SECURE` | auto | `1` forces the Secure flag on the session cookie |
 | `MAP_TILE_URL` | OpenStreetMap | Map tile URL template |
 | `DB_PATH` | `/data/travel.db` | Database file. Uploaded images go in `uploads/` beside it |

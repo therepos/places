@@ -20,6 +20,8 @@ services:
       - SMTP_USERNAME=${SMTP_USERNAME:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - SMTP_SECURITY=${SMTP_SECURITY:-}
+      # Address of your reverse proxy, so sign-in throttling can tell visitors apart.
+      - TRUSTED_PROXY=${TRUSTED_PROXY:-}
       # Set to 1 if the app is only ever reached over HTTPS and your proxy does not send X-Forwarded-Proto.
       - COOKIE_SECURE=${COOKIE_SECURE:-}
     # If Docker itself runs inside an unprivileged LXC container, it may also need:

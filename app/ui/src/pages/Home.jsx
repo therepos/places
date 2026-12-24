@@ -1,10 +1,12 @@
 import { useApp } from "../store.jsx";
+import { api } from "../api.js";
+import { shortDate } from "../util.js";
 import { Link } from "../router.jsx";
 import Icon from "../components/Icon.jsx";
 import Photo from "../components/Photo.jsx";
 
 export default function Home() {
-  const { data, user, pending } = useApp();
+  const { data, user, pending, adoptUser } = useApp();
   const byDest = {};
   data.places.forEach((p) => (byDest[p.destination_id] ||= []).push(p)); // places arrive newest first
   const dests = data.destinations
@@ -18,6 +20,14 @@ export default function Home() {
         <h1>Destinations</h1>
         <Link to="/settings" className="avatar only-narrow" aria-label="Settings">{(user.display_name || "?")[0].toUpperCase()}</Link>
       </header>
+
+      {user.admin_reset_at && (
+        <div className="notice warn" role="status">
+          <Icon name="link" size={16} />
+          <span><b>Your password was reset with a link the admin created</b> on {shortDate(user.admin_reset_at)}. If that was not you, change your password in Settings and ask them about it.</span>
+          <button className="text-btn" onClick={async () => adoptUser((await api("/auth/seen-reset-notice", { method: "POST" })).user)}>Dismiss</button>
+        </div>
+      )}
 
       {waiting > 0 && (
         <Link to="/inbox" className="inbox-banner">
