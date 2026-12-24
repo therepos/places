@@ -10,10 +10,16 @@ services:
     volumes:
       - ./data:/data
     environment:
-      # Optional. Without it, places are saved from Google Maps links or by name.
+      # Optional Google lookup for the admin. Everyone else adds their own key in Settings.
       - GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY:-}
-      # Sign-up closes after the first account. Set to 1 to let more people register, then remove it.
-      - ALLOW_SIGNUP=${ALLOW_SIGNUP:-}
+      # Optional email, for password reset and open sign-up. Same names as Vaultwarden.
+      - DOMAIN=${TRAVEL_DOMAIN:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_SECURITY=${SMTP_SECURITY:-}
       # Set to 1 if the app is only ever reached over HTTPS and your proxy does not send X-Forwarded-Proto.
       - COOKIE_SECURE=${COOKIE_SECURE:-}
     # If Docker itself runs inside an unprivileged LXC container, it may also need:

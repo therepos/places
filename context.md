@@ -3,6 +3,13 @@
 ## Purpose
 Record interesting places in a hurry, then see them by destination when planning or travelling. Not a trip planner, not a review site.
 
+## People
+- The first account is the admin (`users.role`). Everyone else joins by a one-time invitation, or by open sign-up when the admin enables it and email works.
+- The admin sees who has an account (`admin.py`) and nothing they saved. There is no endpoint that returns another person's places, destinations, inbox or Google key, to the admin or anyone else. Keep it that way.
+- One-time links (`tokens` table, stored hashed) come in three kinds: `invite`, `reset`, `verify`. A token of one kind must never work as another.
+- Each person's Google key is sealed with `vault.py` and passed explicitly into `gplaces` calls as `key=`. The server-wide key serves the admin only (`auth.google_key_for`).
+- Email links are built from `DOMAIN`, never from the request. Mail is sent after the database transaction commits.
+
 ## The model
 - **Inbox item**: something captured fast. A link, some text or an image, plus optional words from the user. Unresolved.
 - **Place**: a real place. Usually from Google, sometimes just a name. Carries the user's note and the source link.
@@ -32,7 +39,7 @@ Record interesting places in a hurry, then see them by destination when planning
 - `public/sw.js` intercepts the Android share-target POST to `/share`, stores it in IndexedDB (`outbox`), and redirects to `/share?queued=1`. `pages/Share.jsx` uploads it. `store.flushOutbox` retries anything left. `main.share_fallback` handles the POST when the worker is not in control.
 
 ## Deliberately left out
-Categories and filter chips, routes, nearby transit and hotels, review mining, email and notifications, username changes, open registration. See `docs/design-review.html` for why.
+Categories and filter chips, routes, nearby transit and hotels, review mining, notification emails, username changes. See `docs/design-review.html` for why. Email exists only for password reset and address confirmation.
 
 ## Not verified in this repository
 - Live Google Places responses (tests use a stand-in).

@@ -24,7 +24,38 @@ Screens above use sample data.
 docker compose up -d
 ```
 
-The app listens on port 3610 (see `docker-compose.yml`). Open it and create the first account straight away: until one exists, whoever reaches the server first can claim it. **Sign-up closes after the first account.** To add another person, start the container once with `ALLOW_SIGNUP=1`, let them register, then remove it.
+The app listens on port 3610 (see `docker-compose.yml`). Open it and create the first account straight away: until one exists, whoever reaches the server first can claim it. **The first account is the admin**, and sign-up closes behind it.
+
+## Several people on one server
+
+Each person has their own account and sees only their own places, destinations and inbox.
+
+- **Joining.** The admin creates an invitation link under Settings, then People and sign-up. Each link lets one person in. The admin can instead open sign-up to anyone, once email is set up.
+- **What the admin sees.** Name, username, email, when each person joined and was last seen. Nothing they saved, and not their Google key.
+- **What the admin can do.** Create a password reset link for someone, disable an account, or remove an account with everything in it.
+- **What the admin cannot be stopped from doing.** Whoever runs the server can read the database file directly. The separation is inside the app, not from the server's owner.
+- **Each person can** change their name, email and password, choose light or dark, km or miles, a default map app, add their own Google key, download a backup, and delete their account.
+
+If the admin is locked out, run this on the server and open the link it prints:
+
+```bash
+docker exec travel python manage.py reset-link <username>
+```
+
+### Email (optional)
+
+Email lets people reset a forgotten password themselves, and is required before sign-up can be opened to anyone. It uses the same settings as Vaultwarden, so one mail account can serve both. Set these in the stack's environment variables:
+
+| Variable | Example | Purpose |
+|---|---|---|
+| `DOMAIN` | `https://travel.example.com` | Public address of the app. Links in emails are built from it |
+| `SMTP_HOST` | `smtp.example.com` | Mail server |
+| `SMTP_PORT` | `587` | Defaults to 587, or 465 with `force_tls` |
+| `SMTP_FROM` | `travel@example.com` | Sender address |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | | Mail account |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `force_tls` or `off` |
+
+Then use "Send a test email" on the People and sign-up page. Without email, the admin resets a forgotten password by creating a link for that person.
 
 ### HTTPS is needed for the good parts
 
@@ -34,7 +65,9 @@ Installing the app on a phone, receiving shares from other apps and offline use 
 - Expose only the proxy to the internet, not port 3610. If the proxy runs on the same host, change the port mapping to `127.0.0.1:3610:8000`.
 - Over plain HTTP on your home network the app still works, but the session cookie is not marked Secure.
 
-### Google lookup (optional)
+### Google lookup (optional, one key per person)
+
+Each person adds their own Google key in Settings, so each pays for their own lookups. The key is tested once, stored encrypted and never shown again. A key set on the server with `GOOGLE_PLACES_API_KEY` serves the admin only.
 
 Without a key you can still save places:
 
@@ -46,11 +79,7 @@ With a key, typing a name finds the place with its hours, photos and local-langu
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), enable **Places API (New)**.
 2. Create an API key and restrict it to that one API.
-3. Put it in `.env` next to `docker-compose.yml`:
-
-```
-GOOGLE_PLACES_API_KEY=your_key_here
-```
+3. Paste it into Settings, under Google lookup.
 
 The key stays on the server. It is sent to Google in a request header only, never placed in a URL and never sent to the browser. Photos are streamed through the server. A search costs one basic Text Search call; saving a place costs up to two Place Details calls. Nothing is fetched while you browse.
 
@@ -58,8 +87,9 @@ The key stays on the server. It is sent to Google in a request header only, neve
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GOOGLE_PLACES_API_KEY` | empty | Enables Google lookup |
-| `ALLOW_SIGNUP` | off | `1` lets more people register |
+| `GOOGLE_PLACES_API_KEY` | empty | Google lookup for the admin. Everyone else adds their own key in Settings |
+| `DOMAIN`, `SMTP_*` | empty | Email, see above |
+| `SECRET_KEY` | generated | Encrypts stored Google keys. If unset, a key file is created in the data folder |
 | `COOKIE_SECURE` | auto | `1` forces the Secure flag on the session cookie |
 | `MAP_TILE_URL` | OpenStreetMap | Map tile URL template |
 | `DB_PATH` | `/data/travel.db` | Database file. Uploaded images go in `uploads/` beside it |
@@ -97,7 +127,11 @@ cd app/ui && npm install && npm run dev   # proxies /api to localhost:8000
 ```
 app/
   main.py      app wiring, security headers, share fallback, static files
-  auth.py      accounts, hashed sessions, sign-in throttling
+  auth.py      accounts, sessions, invitations, password reset, one's own settings
+  admin.py     what the admin can see and do. Never anyone's places
+  mailer.py    outgoing email
+  vault.py     encryption of stored Google keys
+  manage.py    rescue commands for a locked-out admin
   db.py        SQLite schema and migration from the old schema
   geo.py       distances and the rule that files a place under a destination
   gplaces.py   Google Places client and Google Maps link parsing
