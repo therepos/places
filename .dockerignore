@@ -1,0 +1,8 @@
+node_modules
+app/ui/dist
+**/__pycache__
+.git
+tests
+docs
+*.md
+.env

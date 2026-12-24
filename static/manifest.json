@@ -1,9 +1,0 @@
-{
-  "name": "Travel",
-  "short_name": "Travel",
-  "description": "Save, organize, and plan places",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#FFFFFF"
-}
