@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travel — redesign mock</title>
+<style>
+:root{--paper:#faf7f2;--card:#fff;--ink:#1d1b18;--mid:#6b655c;--soft:#9a9388;--line:#e8e2d8;--wash:#f3eee6;
+--acc:#d4502a;--accbg:#fdeee8;--ok:#0f766e;--okbg:#e3f4f1;--blue:#2563eb;
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--sans:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#ece7de;color:var(--ink);font:14px/1.5 var(--sans);padding:36px 20px 70px}
+.wrap{max-width:1320px;margin:0 auto}
+.top h1{font:600 30px/1.15 var(--serif);letter-spacing:-.2px}
+.top p{color:var(--mid);max-width:640px;margin-top:8px;font-size:15px}
+.step{margin-top:46px;display:flex;align-items:baseline;gap:12px;border-top:1px solid #d9d2c6;padding-top:18px}
+.step .n{font:600 13px var(--sans);color:#fff;background:var(--ink);border-radius:20px;padding:3px 11px}
+.step h2{font:600 21px var(--serif)}
+.step span{color:var(--mid);font-size:14px}
+.board{display:flex;gap:34px;flex-wrap:wrap;margin-top:22px;align-items:flex-start}
+.fr{width:300px}
+.cap{margin-top:12px;font-size:13px;color:var(--mid);line-height:1.5}
+.cap b{color:var(--ink);display:block;font-size:14px;margin-bottom:2px}
+/* phone */
+.ph{width:300px;height:630px;background:var(--paper);border-radius:34px;border:8px solid #1d1b18;overflow:hidden;position:relative;display:flex;flex-direction:column;box-shadow:0 18px 40px rgba(60,45,20,.18)}
+.sb{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:11px;font-weight:600;flex-shrink:0}
+.sb i{width:48px;height:5px;background:#1d1b18;border-radius:3px;opacity:.85}
+.hd{padding:8px 18px 10px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.hd h3{font:600 24px var(--serif);flex:1;letter-spacing:-.2px}
+.hd .sub{font-size:12px;color:var(--mid)}
+.av{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.ic{width:34px;height:34px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.body{flex:1;overflow:hidden;padding:0 14px}
+.nav{height:58px;border-top:1px solid var(--line);background:var(--card);display:flex;flex-shrink:0}
+.nav div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;color:var(--soft);font-weight:500;position:relative}
+.nav .on{color:var(--ink);font-weight:600}
+.nav b{position:absolute;top:8px;left:calc(50% + 6px);background:var(--acc);color:#fff;font-size:9.5px;border-radius:9px;padding:0 5px;line-height:15px}
+.fab{position:absolute;right:16px;bottom:72px;height:48px;padding:0 18px 0 14px;border-radius:24px;background:var(--ink);color:#fff;display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+/* home */
+.inb{background:var(--accbg);border-radius:14px;padding:11px 13px;display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:13px}
+.inb .dot{width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.inb b{display:block;font-size:13.5px}.inb span{color:#8c4a35;font-size:12px}.inb em{margin-left:auto;color:var(--acc);font-style:normal;font-weight:600}
+.dest{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:11px}
+.dest .strip{display:flex;height:58px;gap:2px}
+.dest .strip i{flex:1}
+.dest .row{display:flex;align-items:center;padding:10px 13px 11px}
+.dest h4{font:600 18px var(--serif);flex:1}
+.dest .meta{font-size:12px;color:var(--mid);text-align:right;line-height:1.35}
+.dest .meta b{color:var(--ink);font-size:13px}
+.p1{background:linear-gradient(135deg,#c96f4a,#e9b98a)}.p2{background:linear-gradient(135deg,#3d5a6c,#9db8c4)}.p3{background:linear-gradient(135deg,#7a8c5a,#cfd9a8)}
+.p4{background:linear-gradient(135deg,#8a4b6b,#e0a9c0)}.p5{background:linear-gradient(135deg,#b08a3c,#eed79a)}.p6{background:linear-gradient(135deg,#2f4858,#6f95a8)}
+.p7{background:linear-gradient(135deg,#5c4a3a,#bfa58a)}.p8{background:linear-gradient(135deg,#40705f,#a8d3c1)}.p9{background:linear-gradient(135deg,#a34a3a,#f0b6a0)}
+/* capture */
+.saved{flex:1;display:flex;flex-direction:column;padding:26px 20px 18px}
+.tick{width:54px;height:54px;border-radius:50%;background:var(--okbg);color:var(--ok);display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.tick svg{width:26px;height:26px;stroke-width:2.4}
+.saved h3{font:600 25px var(--serif)}
+.saved p{color:var(--mid);font-size:13.5px;margin-top:4px}
+.link{display:flex;gap:11px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:20px;align-items:center}
+.link i{width:54px;height:54px;border-radius:9px;flex-shrink:0}
+.link b{font-size:13px;display:block;line-height:1.3}.link span{font-size:11.5px;color:var(--soft)}
+.field{margin-top:14px;background:var(--card);border:1.5px solid var(--ink);border-radius:14px;padding:12px 13px;font-size:14px;min-height:70px}
+.field small{display:block;color:var(--soft);font-size:11px;margin-bottom:3px}
+.cur{display:inline-block;width:1.5px;height:15px;background:var(--acc);vertical-align:-2px;margin-left:1px}
+.btn{height:48px;border-radius:14px;background:var(--ink);color:#fff;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.acc{background:var(--acc)}
+.hint{font-size:11.5px;color:var(--soft);text-align:center;margin-top:9px}
+/* inbox */
+.it{display:flex;gap:11px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:9px}
+.it i{width:54px;height:62px;border-radius:9px;flex-shrink:0;position:relative}
+.it i u{position:absolute;left:5px;bottom:5px;background:rgba(0,0,0,.55);color:#fff;font-size:8.5px;font-style:normal;text-decoration:none;padding:1px 5px;border-radius:5px;font-weight:600}
+.it .t{flex:1;min-width:0;display:flex;flex-direction:column}
+.it b{font-size:13.5px;line-height:1.3}
+.it q{quotes:"“" "”";font-size:12.5px;color:var(--mid);font-style:italic;margin-top:2px}
+.it .f{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--soft);padding-top:6px}.it .f span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{background:var(--ink);color:#fff;font-size:11.5px;font-weight:600;border-radius:14px;padding:4px 11px;white-space:nowrap;flex-shrink:0}
+.pill.o{background:transparent;color:var(--ink);border:1px solid var(--line)}
+/* resolve */
+.src{display:flex;gap:10px;align-items:center;background:var(--wash);border-radius:12px;padding:8px;margin-bottom:12px}
+.src i{width:40px;height:50px;border-radius:7px;flex-shrink:0}
+.src b{font-size:12.5px;display:block;line-height:1.3}.src q{font-size:12px;color:var(--mid);font-style:italic;quotes:"“" "”"}
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--ink);border-radius:13px;padding:0 12px;height:44px;font-size:14px;margin-bottom:6px}
+.lab{font-size:10.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--soft);font-weight:600;margin:12px 2px 6px}
+.res{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line)}
+.res i{width:38px;height:38px;border-radius:9px;flex-shrink:0}
+.res .t{flex:1;min-width:0}.res b{font-size:13.5px;display:block;line-height:1.25}.res .t span{font-size:11.5px;color:var(--mid);display:block}
+.join{font-size:11px;color:var(--ok);font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px}
+.join.new{color:var(--acc)}
+.done{display:flex;align-items:center;gap:8px;background:var(--okbg);color:var(--ok);border-radius:11px;padding:7px 11px;font-size:12px;font-weight:600;margin-top:9px}
+/* destination */
+.map{position:relative;height:196px;flex-shrink:0;overflow:hidden}
+.map svg{display:block;width:100%;height:100%}
+.map .back{position:absolute;left:12px;top:10px}.map .more{position:absolute;right:12px;top:10px}
+.off{position:absolute;left:12px;bottom:10px;background:rgba(255,255,255,.94);border-radius:12px;padding:3px 9px;font-size:10.5px;font-weight:600;color:var(--ok);display:flex;gap:5px;align-items:center}
+.dh{padding:12px 16px 8px;flex-shrink:0}
+.dh h3{font:600 25px var(--serif);letter-spacing:-.2px}
+.dh p{font-size:12px;color:var(--mid)}
+.seg{display:flex;background:var(--wash);border-radius:11px;padding:3px;margin:10px 0 2px;font-size:12.5px;font-weight:600}
+.seg div{flex:1;text-align:center;padding:6px 0;border-radius:9px;color:var(--mid)}
+.seg .on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.pl{display:flex;gap:11px;padding:10px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.pl .num{width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+.pl .t{flex:1;min-width:0}
+.pl b{font-size:14px;display:block;line-height:1.25}
+.pl span{font-size:11.5px;color:var(--mid);display:block}
+.pl q{quotes:"“" "”";font-size:12px;color:var(--ink);font-style:italic;display:block;margin-top:2px}
+.pl .d{font-size:11.5px;color:var(--mid);font-weight:600;white-space:nowrap;text-align:right}
+.pl .d em{display:block;font-style:normal;font-weight:500;color:var(--ok);font-size:10.5px}
+/* place */
+.hero{height:176px;position:relative;flex-shrink:0}
+.hero .back{position:absolute;left:12px;top:10px}.hero .more{position:absolute;right:12px;top:10px}
+.dots{position:absolute;bottom:9px;left:0;right:0;display:flex;justify-content:center;gap:4px}
+.dots i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.55)}.dots i:first-child{background:#fff}
+.pb{padding:14px 16px 0;flex:1;overflow:hidden}
+.pb h3{font:600 24px var(--serif);line-height:1.15}
+.pb .zh{font-size:14px;color:var(--mid);margin-top:1px}
+.pb .ty{font-size:12px;color:var(--soft);margin-top:3px}
+.why{background:var(--accbg);border-left:3px solid var(--acc);border-radius:0 12px 12px 0;padding:10px 12px;margin:12px 0}
+.why p{font:italic 15px/1.4 var(--serif)}
+.why a{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--acc);font-weight:600;margin-top:6px}
+.acts{display:flex;gap:8px}
+.acts .btn{flex:1;height:44px;font-size:14px}
+.kv{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;align-items:flex-start}
+.kv svg{color:var(--soft);margin-top:2px;flex-shrink:0}
+.kv span{flex:1}.kv small{display:block;color:var(--mid);font-size:12px}
+.kv em{font-style:normal;color:var(--acc);font-weight:600;font-size:12px}
+.g{font-size:11.5px;color:var(--soft);padding-top:9px}
+/* sheet */
+.dim{position:absolute;inset:0;background:rgba(20,15,8,.42)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:22px 22px 0 0;padding:10px 16px 18px}
+.sheet .grab{width:38px;height:4px;border-radius:2px;background:#d4ccbf;margin:0 auto 12px}
+.sheet h5{font:600 17px var(--serif);margin-bottom:8px}
+.opt{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line);font-size:14px;font-weight:500}
+.opt i{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:700;font-size:13px}
+.opt small{display:block;font-weight:400;color:var(--mid);font-size:11.5px}
+/* desktop */
+.dk{width:1180px;height:690px;background:var(--paper);border-radius:14px;border:1px solid #cfc7ba;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 18px 40px rgba(60,45,20,.16)}
+.scroll{overflow-x:auto;padding-bottom:10px;margin-top:22px}
+.dtop{height:60px;display:flex;align-items:center;gap:18px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--card);flex-shrink:0}
+.logo{font:600 21px var(--serif);width:196px}
+.dsearch{flex:1;max-width:520px;height:40px;border:1px solid var(--line);border-radius:12px;background:var(--paper);display:flex;align-items:center;gap:9px;padding:0 13px;color:var(--soft);font-size:13.5px}
+.dmain{flex:1;display:flex;min-height:0}
+.rail{width:216px;border-right:1px solid var(--line);padding:14px 10px;flex-shrink:0}
+.rail .r{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:10px;font-size:14px;color:var(--ink)}
+.rail .r span{margin-left:auto;font-size:12px;color:var(--soft)}
+.rail .r.on{background:var(--ink);color:#fff}.rail .r.on span{color:#cfc7ba}
+.rail .r.in span{background:var(--acc);color:#fff;border-radius:9px;padding:0 6px;font-weight:600;font-size:11px}
+.rail .r h6{font:600 15.5px var(--serif)}
+.colm{width:372px;border-right:1px solid var(--line);display:flex;flex-direction:column;flex-shrink:0;background:var(--card)}
+.colm .dh{padding:16px 18px 8px}
+.colm .lst{padding:0 18px;overflow:hidden}
+.pl.sel{background:var(--wash);margin:0 -18px;padding:10px 18px}
+.dmap{flex:1;position:relative;min-width:0}
+.dmap>svg{width:100%;height:100%;display:block}
+.pcard{position:absolute;right:18px;bottom:18px;width:330px;background:var(--card);border-radius:16px;box-shadow:0 10px 30px rgba(40,30,10,.22);overflow:hidden}
+.pcard .ph2{height:92px}
+.pcard .in{padding:12px 14px 14px}
+.pcard h4{font:600 19px var(--serif)}
+.pcard .zh{font-size:12.5px;color:var(--mid)}
+.pcard .why{margin:9px 0}.pcard .why p{font-size:13.5px}
+.notes{margin-top:46px;border-top:1px solid #d9d2c6;padding-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+.notes h4{font:600 16px var(--serif);margin-bottom:6px}
+.notes li{margin:4px 0 4px 17px;color:var(--mid);font-size:13.5px}
+</style></head><body><div class="wrap">
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11a7 7 0 10-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+<symbol id="inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.500 0 18M12 3c-3 3.500-3 14.500 0 18"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.500-4.500"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/></symbol>
+<symbol id="nav" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="note" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+<symbol id="cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 010-8 5.500 5.500 0 0110.600 1.500A3.300 3.300 0 0117 18z"/></symbol>
+</defs></svg>
+
+<div class="top">
+<h1>Travel, redesigned</h1>
+<p>Save anything in one tap. Sort it when you have a minute. Open a destination when you travel and see everything on a map. Three steps, two tabs.</p>
+</div>
+
+<!-- ============ STEP 1 ============ -->
+<div class="step"><span class="n">1</span><h2>Capture</h2><span>Five seconds, from any app. No typing a place name.</span></div>
+<div class="board">
+
+<div class="fr"><div class="ph">
+<div class="sb"><span>9:41</span><i></i><span>5G</span></div>
+<div class="saved">
+  <div class="tick"><svg class="i"><use href="#check"/></svg></div>
+  <h3>Saved to inbox</h3>
+  <p>Sort it later. Press back to keep scrolling.</p>
+  <div class="link"><i class="p4"></i><div><b>5 hidden cafés in Tokyo you need to try</b><span>instagram.com · reel</span></div></div>
+  <div class="field"><small>Add a few words (optional)</small>the matcha one, 3rd in the reel<span class="cur"></span></div>
+  <div style="flex:1"></div>
+  <div class="btn">Done</div>
+  <div class="hint">Works offline. Syncs when you are back online.</div>
+</div>
+</div><div class="cap"><b>1a · Share from Instagram</b>Tap Share, then Travel. The link is saved before you do anything. A few words are optional. This is the whole capture step on the S25.</div></div>
+
+<div class="fr"><div class="ph">
+<div class="sb"><span>9:41</span><i></i><span>5G</span></div>
+<div class="hd"><h3>Add</h3><div class="ic"><svg class="i"><use href="#x"/></svg></div></div>
+<div class="body">
+  <div class="search" style="height:48px"><svg class="i" style="color:var(--soft)"><use href="#search"/></svg><span style="color:var(--soft)">Place name, or paste a link</span></div>
+  <div class="btn ghost" style="margin-top:8px;height:44px;font-size:13.5px"><svg class="i"><use href="#copy"/></svg>Paste from clipboard</div>
+  <div class="lab">Or save without sorting</div>
+  <div class="it" style="align-items:center"><div class="ic" style="background:var(--wash);border:none"><svg class="i"><use href="#inbox"/></svg></div><div class="t"><b>Screenshot or photo</b><span style="font-size:12px;color:var(--mid)">Goes to inbox with your words</span></div></div>
+  <div class="it" style="align-items:center"><div class="ic" style="background:var(--wash);border:none"><svg class="i"><use href="#note"/></svg></div><div class="t"><b>Just a note</b><span style="font-size:12px;color:var(--mid)">“Mei said try the dumpling place near the Bund”</span></div></div>
+</div>
+</div><div class="cap"><b>1b · Add by hand</b>For iPad and laptop, or when a friend tells you a name. Typing a name goes straight to step 2. Anything else lands in the inbox.</div></div>
+
+</div>
+
+<!-- ============ STEP 2 ============ -->
+<div class="step"><span class="n">2</span><h2>Sort</h2><span>Later, on any device. Turn an inbox item into real places.</span></div>
+<div class="board">
+
+<div class="fr"><div class="ph">
+<div class="sb"><span>9:41</span><i></i><span>5G</span></div>
+<div class="hd"><h3>Inbox</h3><span class="sub">4 to sort</span></div>
+<div class="body">
+  <div class="it"><i class="p4"><u>REEL</u></i><div class="t"><b>5 hidden cafés in Tokyo you need to try</b><q>the matcha one, 3rd in the reel</q><div class="f"><span>Instagram · 2h</span><span class="pill">Find place</span></div></div></div>
+  <div class="it"><i class="p6"><u>PHOTO</u></i><div class="t"><b>Screenshot</b><q>rooftop bar from Mei’s story, Bangkok</q><div class="f"><span>Yesterday</span><span class="pill">Find place</span></div></div></div>
+  <div class="it"><i class="p5"><u>LINK</u></i><div class="t"><b>上海必去的10家咖啡店</b><div class="f"><span>Xiaohongshu · 3d</span><span class="pill">Find place</span></div></div></div>
+  <div class="it"><i class="p7" style="display:flex;align-items:center;justify-content:center;color:#fff"><svg class="i"><use href="#note"/></svg></i><div class="t"><b>Note</b><q>Mei said try the dumpling place near the Bund</q><div class="f"><span>Last week</span><span class="pill">Find place</span></div></div></div>
+</div>
+<div class="nav"><div><svg class="i"><use href="#globe"/></svg>Destinations</div><div class="on"><svg class="i"><use href="#inbox"/></svg>Inbox<b>4</b></div></div>
+</div><div class="cap"><b>2a · Inbox</b>Everything you captured, newest first, with your own words. Nothing is lost if you never sort it. You can still open the original post.</div></div>
+
+<div class="fr"><div class="ph">
+<div class="sb"><span>9:41</span><i></i><span>5G</span></div>
+<div class="hd" style="padding-bottom:6px"><div class="ic"><svg class="i"><use href="#back"/></svg></div><h3 style="font-size:20px">Find place</h3><span class="pill o">Open post</span></div>
+<div class="body">
+  <div class="src"><i class="p4"></i><div><b>5 hidden cafés in Tokyo you need to try</b><q>the matcha one, 3rd in the reel</q></div></div>
+  <div class="search"><svg class="i" style="color:var(--soft)"><use href="#search"/></svg>koffee mameya<span class="cur"></span></div>
+  <div class="res"><i class="p3"></i><div class="t"><b>Koffee Mameya Kakeru</b><span>Coffee · Koto City</span><div class="join"><svg class="i" style="width:12px;height:12px"><use href="#check"/></svg>Joins Tokyo · 6 km from centre</div></div><span class="pill">Save</span></div>
+  <div class="res"><i class="p8"></i><div class="t"><b>Koffee Mameya</b><span>Coffee · Shibuya</span><div class="join"><svg class="i" style="width:12px;height:12px"><use href="#check"/></svg>Joins Tokyo · 4 km from centre</div></div><span class="pill">Save</span></div>
+  <div class="res"><i class="p5"></i><div class="t"><b>Mameya Coffee Kyoto</b><span>Coffee · Nakagyo Ward</span><div class="join new"><svg class="i" style="width:12px;height:12px"><use href="#plus"/></svg>New destination: Kyoto</div></div><span class="pill">Save</span></div>
+  <div class="done"><svg class="i" style="width:15px;height:15px"><use href="#check"/></svg>1 place already added from this post</div>
+  <div style="display:flex;gap:8px;margin-top:9px"><div class="btn ghost" style="flex:1;height:42px;font-size:13px">Add another</div><div class="btn" style="flex:1;height:42px;font-size:13px">Done with post</div></div>
+</div>
+</div><div class="cap"><b>2b · Find the place</b>Your post and your words stay on top while you search. Each result shows which destination it joins, by distance, before you save. One post can become several places.</div></div>
+
+</div>
+
+<!-- ============ STEP 3 ============ -->
+<div class="step"><span class="n">3</span><h2>Go</h2><span>Planning a trip, or standing on the street.</span></div>
+<div class="board">
+
+<div class="fr"><div class="ph">
+<div class="sb"><span>9:41</span><i></i><span>5G</span></div>
+<div class="hd"><h3>Destinations</h3><div class="av">R</div></div>
+<div class="body">
+  <div class="inb"><div class="dot">4</div><div><b>In your inbox</b><span>Saved, not sorted yet</span></div><em>Sort ›</em></div>
+  <div class="dest"><div class="strip"><i class="p1"></i><i class="p2"></i><i class="p3"></i></div><div class="row"><h4>Shanghai</h4><div class="meta"><b>12 places</b><br>3 visited</div></div></div>
+  <div class="dest"><div class="strip"><i class="p4"></i><i class="p5"></i><i class="p6"></i></div><div class="row"><h4>Tokyo</h4><div class="meta"><b>31 places</b><br>added today</div></div></div>
+  <div class="dest"><div class="strip"><i class="p7"></i><i class="p8"></i><i class="p9"></i></div><div class="row"><h4>Bangkok</h4><div class="meta"><b>7 places</b></div></div></div>
+</div>
+<div class="fab"><svg class="i"><use href="#plus"/></svg>Add</div>
+<div class="nav"><div class="on"><svg class="i"><use href="#globe"/></svg>Destinations</div><div><svg class="i"><use href="#inbox"/></svg>Inbox<b>4</b></div></div>
+</div><div class="cap"><b>3a · Home</b>Your destinations, with counts. No categories, no filters. “Show me Shanghai” is one tap. Two tabs in total.</div></div>
+
+<div class="fr"><div class="ph">
+<div class="map">
+<svg viewBox="0 0 300 212" preserveAspectRatio="xMidYMid slice">
+<rect width="300" height="212" fill="#eae6dc"/>
+<path d="M-10 150 C40 120 70 170 110 150 S170 90 205 110 S250 60 320 40 V-10 H-10z" fill="#e2ddd0"/>
+<path d="M175 -10 C190 40 150 70 185 105 S230 150 215 225" stroke="#bcd6e4" stroke-width="22" fill="none"/>
+<path d="M-10 62 C60 78 110 60 172 76" stroke="#bcd6e4" stroke-width="7" fill="none"/>
+<ellipse cx="62" cy="112" rx="26" ry="15" fill="#cfe0c0"/><ellipse cx="250" cy="150" rx="30" ry="18" fill="#cfe0c0"/>
+<g stroke="#fff" fill="none" stroke-linecap="round"><path d="M-10 30 L310 70" stroke-width="5"/><path d="M-10 135 L160 122 L310 168" stroke-width="5"/><path d="M40 -10 L70 222" stroke-width="4"/><path d="M120 -10 L140 222" stroke-width="4"/><path d="M-10 180 L310 195" stroke-width="3"/><path d="M240 -10 L262 222" stroke-width="3"/><path d="M-10 92 L165 100" stroke-width="2.5"/><path d="M90 -10 L100 222" stroke-width="2.5"/></g>
+<g font-family="-apple-system,Segoe UI,sans-serif" font-size="8.5" fill="#8d877b" font-weight="600" letter-spacing=".8"><text x="16" y="50">JING’AN</text><text x="196" y="92" transform="rotate(8 196 92)">THE BUND</text><text x="30" y="170">XUHUI</text><text x="232" y="128">PUDONG</text></g>
+<g font-family="-apple-system,Segoe UI,sans-serif" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">
+<circle cx="150" cy="96" r="11" fill="#d4502a" stroke="#fff" stroke-width="2"/><text x="150" y="99.500">1</text>
+<circle cx="168" cy="58" r="11" fill="#d4502a" stroke="#fff" stroke-width="2"/><text x="168" y="61.500">2</text>
+<circle cx="96" cy="118" r="11" fill="#d4502a" stroke="#fff" stroke-width="2"/><text x="96" y="121.500">3</text>
+<circle cx="58" cy="150" r="11" fill="#d4502a" stroke="#fff" stroke-width="2"/><text x="58" y="153.500">4</text>
+<circle cx="36" cy="92" r="11" fill="#d4502a" stroke="#fff" stroke-width="2"/><text x="36" y="95.500">5</text>
+<circle cx="228" cy="176" r="9" fill="#0f766e" stroke="#fff" stroke-width="2"/><path d="M224 176l3 3 5-6" stroke="#fff" stroke-width="1.800" fill="none"/>
+<circle cx="110" cy="40" r="9" fill="#0f766e" stroke="#fff" stroke-width="2"/><path d="M106 40l3 3 5-6" stroke="#fff" stroke-width="1.800" fill="none"/>
+</g>
+<circle cx="132" cy="84" r="15" fill="#2563eb" opacity=".16"/><circle cx="132" cy="84" r="5.500" fill="#2563eb" stroke="#fff" stroke-width="2"/>
+</svg>
+<div class="ic back"><svg class="i"><use href="#back"/></svg></div><div class="ic more"><svg class="i"><use href="#more"/></svg></div>
+<div class="off"><svg class="i" style="width:12px;height:12px"><use href="#cloud"/></svg>Available offline</div>
+</div>
+<div class="dh"><h3>Shanghai</h3><p>12 places · nearest first</p>
+<div class="seg"><div class="on">To visit · 9</div><div>Visited · 3</div></div></div>
+<div class="body" style="padding:0 16px">
+  <div class="pl"><div class="num">1</div><div class="t"><b>Lost Heaven on the Bund</b><span>Yunnan restaurant · Huangpu</span><q>get the wild mushroom dishes</q></div><div class="d">350 m<em>Open now</em></div></div>
+  <div class="pl"><div class="num">2</div><div class="t"><b>Rockbund Art Museum</b><span>Museum · Huangpu</span></div><div class="d">900 m<em>Open now</em></div></div>
+  <div class="pl"><div class="num">3</div><div class="t"><b>Speak Low</b><span>Cocktail bar · Huangpu</span><q>door is behind the bookshelf</q></div><div class="d">1.4 km<em style="color:var(--soft)">Opens 6 pm</em></div></div>
+  <div class="pl" style="border:none"><div class="num">4</div><div class="t"><b>Wukang Mansion</b><span>Landmark · Xuhui</span></div><div class="d">3.2 km</div></div>
+</div>
+</div><div class="cap"><b>3b · Destination</b>Map and list together. When you are there, the list orders itself by distance and shows what is open. Your note shows under the name. Works without signal.</div></div>
+
+<div class="fr"><div class="ph">
+<div class="hero p1"><div class="ic back"><svg class="i"><use href="#back"/></svg></div><div class="ic more"><svg class="i"><use href="#more"/></svg></div><div class="dots"><i></i><i></i><i></i><i></i></div></div>
+<div class="pb">
+  <h3>Fu He Hui</h3><div class="zh">福和慧 · 愚园路1037号</div><div class="ty">Vegetarian tasting menu · Changning, Shanghai</div>
+  <div class="why"><p>Eight-course tasting menu. Book two weeks ahead, ask for the tea pairing.</p><a><svg class="i" style="width:12px;height:12px"><use href="#link"/></svg>From Instagram · saved 12 Dec</a></div>
+  <div class="acts"><div class="btn acc"><svg class="i"><use href="#nav"/></svg>Directions</div><div class="btn ghost"><svg class="i"><use href="#check"/></svg>Visited</div></div>
+  <div style="margin-top:8px">
+  <div class="kv"><svg class="i"><use href="#clock"/></svg><span>Open today 11:30–14:00, 17:30–22:00</span></div>
+  <div class="kv"><svg class="i"><use href="#pin"/></svg><span>1037 Yuyuan Rd, Changning<small>上海市长宁区愚园路1037号</small></span><em>Copy</em></div>
+  </div>
+  <div class="g">4.6 on Google · 1,240 reviews · $$$</div>
+</div>
+</div><div class="cap"><b>3c · Place</b>Why you saved it comes first, with a link back to the post. Local-script name and address are there to show a taxi driver. Google’s data sits at the bottom.</div></div>
+
+<div class="fr"><div class="ph">
+<div class="hero p1"></div>
+<div class="pb"><h3>Fu He Hui</h3><div class="zh">福和慧 · 愚园路1037号</div></div>
+<div class="dim"></div>
+<div class="sheet"><div class="grab"></div><h5>Open directions in</h5>
+  <div class="opt"><i style="background:#1a73e8">G</i><div>Google Maps<small>Best outside mainland China</small></div></div>
+  <div class="opt"><i style="background:#0aa06e">高</i><div>Amap 高德地图<small>Works in mainland China</small></div></div>
+  <div class="opt"><i style="background:#555">A</i><div>Apple Maps<small>On iPad</small></div></div>
+  <div class="opt" style="border:none"><i style="background:var(--ink)"><svg class="i" style="width:15px;height:15px"><use href="#copy"/></svg></i><div>Copy Chinese address<small>Paste into any app, or show the driver</small></div></div>
+</div>
+</div><div class="cap"><b>3d · Directions</b>Google Maps does not work in mainland China, so Directions offers a choice and remembers it per destination.</div></div>
+
+</div>
+
+<!-- ============ DESKTOP ============ -->
+<div class="step"><span class="n">+</span><h2>Laptop and iPad</h2><span>Same three ideas, with the map always visible.</span></div>
+<div class="scroll"><div class="dk">
+<div class="dtop"><div class="logo">Travel</div><div class="dsearch"><svg class="i"><use href="#search"/></svg>Search your places, or paste a link to save it</div><div style="flex:1"></div><div class="btn" style="height:38px;padding:0 16px;font-size:13.500px;border-radius:11px"><svg class="i"><use href="#plus"/></svg>Add</div><div class="av">R</div></div>
+<div class="dmain">
+<div class="rail">
+  <div class="r in"><svg class="i"><use href="#inbox"/></svg>Inbox<span>4</span></div>
+  <div class="lab" style="margin:16px 11px 6px">Destinations</div>
+  <div class="r on"><h6>Shanghai</h6><span>12</span></div>
+  <div class="r"><h6>Tokyo</h6><span>31</span></div>
+  <div class="r"><h6>Bangkok</h6><span>7</span></div>
+  <div class="r"><h6>Paris</h6><span>18</span></div>
+  <div class="r"><h6>Lisbon</h6><span>5</span></div>
+  <div class="r" style="color:var(--soft);font-size:13px;margin-top:6px"><svg class="i"><use href="#plus"/></svg>New destination</div>
+</div>
+<div class="colm">
+  <div class="dh"><h3>Shanghai</h3><p>12 places · within 40 km of People’s Square</p><div class="seg"><div class="on">To visit · 9</div><div>Visited · 3</div></div></div>
+  <div class="lst">
+  <div class="pl sel"><div class="num">1</div><div class="t"><b>Fu He Hui</b><span>Vegetarian tasting menu · Changning</span><q>book two weeks ahead, tea pairing</q></div><div class="d">$$$</div></div>
+  <div class="pl"><div class="num">2</div><div class="t"><b>Lost Heaven on the Bund</b><span>Yunnan restaurant · Huangpu</span><q>get the wild mushroom dishes</q></div><div class="d">$$</div></div>
+  <div class="pl"><div class="num">3</div><div class="t"><b>Rockbund Art Museum</b><span>Museum · Huangpu</span></div></div>
+  <div class="pl"><div class="num">4</div><div class="t"><b>Speak Low</b><span>Cocktail bar · Huangpu</span><q>door is behind the bookshelf</q></div><div class="d">$$$</div></div>
+  <div class="pl"><div class="num">5</div><div class="t"><b>Wukang Mansion</b><span>Landmark · Xuhui</span></div></div>
+  <div class="pl" style="border:none"><div class="num">6</div><div class="t"><b>RAC Bar</b><span>Café · Xuhui</span><q>galettes, go before 10</q></div><div class="d">$$</div></div>
+  </div>
+</div>
+<div class="dmap">
+<svg viewBox="0 0 600 630" preserveAspectRatio="xMidYMid slice">
+<rect width="600" height="630" fill="#eae6dc"/>
+<path d="M-10 420 C90 360 150 470 240 420 S360 270 430 320 S520 180 620 130 V-10 H-10z" fill="#e2ddd0"/>
+<path d="M370 -10 C400 110 320 200 390 300 S480 440 450 650" stroke="#bcd6e4" stroke-width="40" fill="none"/>
+<path d="M-10 190 C130 230 240 180 362 222" stroke="#bcd6e4" stroke-width="12" fill="none"/>
+<ellipse cx="130" cy="330" rx="52" ry="30" fill="#cfe0c0"/><ellipse cx="520" cy="440" rx="60" ry="36" fill="#cfe0c0"/><ellipse cx="250" cy="110" rx="34" ry="20" fill="#cfe0c0"/>
+<g stroke="#fff" fill="none" stroke-linecap="round"><path d="M-10 90 L620 200" stroke-width="8"/><path d="M-10 400 L330 365 L620 490" stroke-width="8"/><path d="M90 -10 L150 650" stroke-width="6"/><path d="M250 -10 L290 650" stroke-width="6"/><path d="M-10 530 L620 570" stroke-width="5"/><path d="M500 -10 L540 650" stroke-width="5"/><path d="M-10 280 L340 300" stroke-width="4"/><path d="M190 -10 L210 650" stroke-width="4"/><path d="M-10 470 L620 300" stroke-width="3"/></g>
+<g font-family="-apple-system,Segoe UI,sans-serif" font-size="12" fill="#8d877b" font-weight="600" letter-spacing="1.200"><text x="40" y="150">JING’AN</text><text x="410" y="262" transform="rotate(8 410 262)">THE BUND</text><text x="60" y="500">XUHUI</text><text x="480" y="380">PUDONG</text><text x="22" y="222">CHANGNING</text></g>
+<g font-family="-apple-system,Segoe UI,sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">
+<circle cx="110" cy="252" r="19" fill="#d4502a" opacity=".22"/><circle cx="110" cy="252" r="14" fill="#d4502a" stroke="#fff" stroke-width="2.500"/><text x="110" y="256.500">1</text>
+<circle cx="330" cy="270" r="13" fill="#d4502a" stroke="#fff" stroke-width="2.500"/><text x="330" y="274.500">2</text>
+<circle cx="350" cy="170" r="13" fill="#d4502a" stroke="#fff" stroke-width="2.500"/><text x="350" y="174.500">3</text>
+<circle cx="230" cy="340" r="13" fill="#d4502a" stroke="#fff" stroke-width="2.500"/><text x="230" y="344.500">4</text>
+<circle cx="140" cy="440" r="13" fill="#d4502a" stroke="#fff" stroke-width="2.500"/><text x="140" y="444.500">5</text>
+<circle cx="200" cy="470" r="13" fill="#d4502a" stroke="#fff" stroke-width="2.500"/><text x="200" y="474.500">6</text>
+<circle cx="70" cy="560" r="11" fill="#0f766e" stroke="#fff" stroke-width="2.500"/><path d="M65 560l4 4 6-8" stroke="#fff" stroke-width="2" fill="none"/>
+<circle cx="250" cy="130" r="11" fill="#0f766e" stroke="#fff" stroke-width="2.500"/><path d="M245 130l4 4 6-8" stroke="#fff" stroke-width="2" fill="none"/>
+<circle cx="440" cy="110" r="11" fill="#0f766e" stroke="#fff" stroke-width="2.500"/><path d="M435 110l4 4 6-8" stroke="#fff" stroke-width="2" fill="none"/>
+</g></svg>
+<div class="pcard"><div class="ph2 p1"></div><div class="in"><h4>Fu He Hui</h4><div class="zh">福和慧 · Vegetarian tasting menu</div>
+<div class="why"><p>Eight-course tasting menu. Book two weeks ahead, ask for the tea pairing.</p><a><svg class="i" style="width:12px;height:12px"><use href="#link"/></svg>From Instagram · saved 12 Dec</a></div>
+<div class="acts"><div class="btn acc" style="height:38px;font-size:13px"><svg class="i"><use href="#nav"/></svg>Directions</div><div class="btn ghost" style="height:38px;font-size:13px"><svg class="i"><use href="#check"/></svg>Visited</div></div></div></div>
+</div>
+</div></div></div>
+<div class="cap" style="max-width:760px"><b>Laptop and iPad landscape</b>Destinations on the left, places in the middle, map on the right. Selecting a place highlights its pin and opens a card on the map. The search box also accepts a pasted link, which is how you capture on these devices. iPad portrait drops the left rail into a menu; all targets are finger-sized.</div>
+
+<div class="notes">
+<div><h4>What is gone</h4><ul><li>Eat / Drink / See navigation and all filter chips</li><li>Routes tab and route planner</li><li>Nearby transit, nearby hotels, “Why this place” chips</li><li>Settings page with email, digest, username</li></ul></div>
+<div><h4>What is new</h4><ul><li>Inbox: capture now, sort later</li><li>Destinations you own, filled by distance</li><li>Map, nearest-first, open-now, visited</li><li>Your note and source link shown first</li><li>Offline reading and queued saves</li></ul></div>
+<div><h4>Mock limits</h4><ul><li>Photos are colour blocks, the map is drawn. Real ones replace them.</li><li>Screen 1a is the web app opening briefly, not an overlay on Instagram.</li><li>“Open now” needs a network refresh of hours.</li></ul></div>
+</div>
+
+</div></body></html>
