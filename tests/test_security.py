@@ -8,7 +8,9 @@ import auth
 import main
 from conftest import make_client
 
-PUBLIC = {"/api/auth/me", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/config", "/api/{rest:path}"}
+PUBLIC = {"/api/auth/me", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/config", "/api/{rest:path}",
+          # These exist for people who cannot sign in. Each is throttled and reveals nothing about accounts.
+          "/api/auth/invite", "/api/auth/forgot", "/api/auth/reset", "/api/auth/verify", "/api/auth/resend"}
 
 
 def test_every_data_endpoint_requires_login(anon):
@@ -16,12 +18,14 @@ def test_every_data_endpoint_requires_login(anon):
     for route in main.app.routes:
         if not isinstance(route, APIRoute) or not route.path.startswith("/api/") or route.path in PUBLIC:
             continue
-        path = route.path.replace("{place_id}", "1").replace("{dest_id}", "1").replace("{item_id}", "1")
+        path = route.path
+        for param in ("place_id", "dest_id", "item_id", "user_id", "invite_id"):
+            path = path.replace("{%s}" % param, "1")
         for method in route.methods:
             r = anon.request(method, path)
             assert r.status_code == 401, f"{method} {path} answered {r.status_code} without a session"
             checked += 1
-    assert checked >= 18
+    assert checked >= 30
 
 
 @pytest.mark.parametrize("path", [
@@ -60,14 +64,17 @@ def test_security_headers(anon):
 
 
 def test_signup_closes_after_first_account(anon):
-    assert anon.get("/api/auth/me").json()["signup_open"] is True
+    assert anon.get("/api/auth/me").json()["signup"] == {"first": True, "open": True}
     assert anon.post("/api/auth/register", json={"username": "", "password": ""}).status_code == 422
     assert anon.post("/api/auth/register", json={"username": "al", "password": "short"}).status_code == 400
     assert anon.post("/api/auth/register", json={"username": "a b", "password": "long-enough-1"}).status_code == 400
     assert anon.post("/api/auth/register", json={"username": "Alice", "password": "long-enough-1"}).status_code == 200
+    assert anon.get("/api/auth/me").json()["user"]["role"] == "admin"  # the first account runs the server
     with make_client() as other:
-        assert other.get("/api/auth/me").json()["signup_open"] is False
+        assert other.get("/api/auth/me").json()["signup"] == {"first": False, "open": False}
         assert other.post("/api/auth/register", json={"username": "mallory", "password": "long-enough-1"}).status_code == 403
+        bad = other.post("/api/auth/register", json={"username": "mallory", "password": "long-enough-1", "invite": "made-up"})
+        assert bad.status_code == 403
 
 
 def test_login_is_throttled(alice):

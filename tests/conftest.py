@@ -17,13 +17,14 @@ STATIC = _TMP / "site" / "dist"
 (_TMP / "site" / "secret.txt").write_text("TOP-SECRET")
 (_TMP / "secret.txt").write_text("TOP-SECRET")
 os.environ["STATIC_DIR"] = str(STATIC)
-os.environ.pop("GOOGLE_PLACES_API_KEY", None)
-os.environ.pop("ALLOW_SIGNUP", None)
+for _name in ("GOOGLE_PLACES_API_KEY", "SMTP_HOST", "SMTP_FROM", "DOMAIN", "SECRET_KEY"):
+    os.environ.pop(_name, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 import auth  # noqa: E402
 import gplaces  # noqa: E402
+import mailer  # noqa: E402
 import main  # noqa: E402
 
 FAKE_PLACES = {
@@ -49,30 +50,47 @@ def _full(gid):
     }
 
 
+KEYS_USED = []  # every key a lookup was made with, so tests can check whose it was
+
+
 @pytest.fixture
 def fake_google(monkeypatch):
+    """Stands in for Google. The server-wide key belongs to the admin, as in production."""
     monkeypatch.setenv("GOOGLE_PLACES_API_KEY", "SUPER-SECRET-KEY-123")
+    KEYS_USED.clear()
 
-    async def search_text(q, near=None):
+    def need(key):
+        KEYS_USED.append(key)
+        if not key:
+            raise gplaces.GoogleError("Google lookup is not set up for your account")
+
+    async def check_key(key):
+        return None if key.startswith("AIza") else "Google did not accept this key."
+
+    async def search_text(q, near=None, *, key):
+        need(key)
         return [{k: v for k, v in _full(g).items() if k in
                  ("google_place_id", "name", "address", "lat", "lng", "place_type", "district", "country",
                   "country_code", "hint")}
                 for g, p in FAKE_PLACES.items() if q.lower() in p["name"].lower()]
 
-    async def details(gid):
+    async def details(gid, *, key):
+        need(key)
         if gid not in FAKE_PLACES:
             raise gplaces.GoogleError("Google returned 404")
         return _full(gid)
 
-    async def refresh(gid):
+    async def refresh(gid, *, key):
+        need(key)
         f = _full(gid)
         return {k: f[k] for k in ("google_maps_url", "phone", "website", "rating", "rating_count", "price_level",
                                   "hours", "periods", "utc_offset", "photos")}
 
-    async def photo(name, w):
+    async def photo(name, w, *, key):
+        need(key)
         return b"\xff\xd8\xff fake jpeg", "image/jpeg"
 
-    for fn in (search_text, details, refresh, photo):
+    for fn in (search_text, details, refresh, photo, check_key):
         monkeypatch.setattr(gplaces, fn.__name__, fn)
 
 
@@ -80,8 +98,28 @@ def fake_google(monkeypatch):
 def app_env(tmp_path, monkeypatch):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "data" / "travel.db"))
     monkeypatch.delenv("DATA_DIR", raising=False)
-    auth._FAILS.clear()
+    auth._HITS.clear()
     return tmp_path
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """Turns email on and collects what would have been sent."""
+    sent = []
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("SMTP_FROM", "travel@example.test")
+    monkeypatch.setenv("DOMAIN", "https://travel.example.test")
+    monkeypatch.setattr(mailer, "send", lambda to, subject, body: sent.append({"to": to, "subject": subject, "body": body}))
+    return sent
+
+
+def token_in(message):
+    """The one-time token inside an emailed link."""
+    return message["body"].split("token=")[1].split()[0]
+
+
+def invite(admin_client):
+    return admin_client.post("/api/admin/invites").json()["path"].split("token=")[1]
 
 
 def make_client():
@@ -103,10 +141,9 @@ def alice(app_env):
 
 
 @pytest.fixture
-def bob(alice, monkeypatch):
-    monkeypatch.setenv("ALLOW_SIGNUP", "1")
+def bob(alice):
+    """A second person, let in by the admin's invitation."""
     with make_client() as c:
-        r = c.post("/api/auth/register", json={"username": "bob", "password": "bob-pass-12"})
+        r = c.post("/api/auth/register", json={"username": "bob", "password": "bob-pass-12", "invite": invite(alice)})
         assert r.status_code == 200, r.text
-        monkeypatch.delenv("ALLOW_SIGNUP")
         yield c

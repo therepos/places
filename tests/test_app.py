@@ -47,7 +47,7 @@ def test_search_shows_where_a_result_would_be_filed(alice, fake_google):
 
 def test_search_without_a_key_fails_cleanly(alice):
     r = alice.get("/api/search?q=anything")
-    assert r.status_code == 503 and "not configured" in r.json()["detail"]
+    assert r.status_code == 503 and "not set up" in r.json()["detail"]
     assert alice.get("/api/auth/me").json()["google"] is False
 
 

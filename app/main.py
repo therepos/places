@@ -9,6 +9,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.requests import cookie_parser
 
+import admin
 import auth
 import inbox
 import places
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Travel", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(places.router)
 app.include_router(inbox.router)
 app.include_router(transfer.router)

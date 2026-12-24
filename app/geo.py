@@ -38,24 +38,24 @@ def preview(conn, user_id, lat, lng, name_hint):
     return {"id": None, "name": name_hint or "New destination", "km": None}
 
 
-def create_destination(conn, user_id, name, lat=None, lng=None):
+def create_destination(conn, user_id, name, lat=None, lng=None, radius_km=None):
     name = (name or "").strip() or "New destination"
     cur = conn.execute(
         "INSERT INTO destinations (user_id,name,lat,lng,radius_km,created) VALUES (?,?,?,?,?,?)",
-        (user_id, name[:80], lat, lng, DEFAULT_RADIUS_KM, date.today().isoformat()),
+        (user_id, name[:80], lat, lng, float(radius_km or DEFAULT_RADIUS_KM), date.today().isoformat()),
     )
     return cur.lastrowid
 
 
-def assign(conn, user_id, lat, lng, name_hint):
+def assign(conn, user_id, lat, lng, name_hint, radius_km=None):
     """Return the destination id for a located place, creating one if none covers it."""
     d, _ = nearest(conn, user_id, lat, lng)
     if d:
         return d["id"]
-    return create_destination(conn, user_id, name_hint, lat, lng)
+    return create_destination(conn, user_id, name_hint, lat, lng, radius_km)
 
 
-def assign_near(conn, user_id, lat, lng, name):
+def assign_near(conn, user_id, lat, lng, name, radius_km=None):
     """For a place known only to be roughly here: join the destination that covers
     the area, else one with this name, else start one centred on the area."""
     d, _ = nearest(conn, user_id, lat, lng)
@@ -65,16 +65,16 @@ def assign_near(conn, user_id, lat, lng, name):
     row = conn.execute(
         "SELECT id FROM destinations WHERE user_id=? AND lower(name)=lower(?)", (user_id, name)
     ).fetchone()
-    return row["id"] if row else create_destination(conn, user_id, name, lat, lng)
+    return row["id"] if row else create_destination(conn, user_id, name, lat, lng, radius_km)
 
 
-def find_or_create_by_name(conn, user_id, name):
+def find_or_create_by_name(conn, user_id, name, radius_km=None):
     """For places saved without coordinates: match a destination by name."""
     name = (name or "").strip() or "Unsorted"
     row = conn.execute(
         "SELECT id FROM destinations WHERE user_id=? AND lower(name)=lower(?)", (user_id, name)
     ).fetchone()
-    return row["id"] if row else create_destination(conn, user_id, name)
+    return row["id"] if row else create_destination(conn, user_id, name, radius_km=radius_km)
 
 
 def recentre(conn, dest_id):
