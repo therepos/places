@@ -75,7 +75,10 @@ def start_session(conn, user_id, request, response):
 
 
 def lookup_user(request):
-    token = request.cookies.get(COOKIE)
+    return user_from_token(request.cookies.get(COOKIE))
+
+
+def user_from_token(token):
     if not token:
         return None
     with db() as conn:
@@ -111,6 +114,11 @@ def _throttle_key(request, username):
 
 def _check_throttle(key):
     now = time.time()
+    if len(_FAILS) > 5000:  # do not let a flood of made-up usernames grow this without bound
+        for k in [k for k, v in _FAILS.items() if not v or now - v[-1] > WINDOW_S]:
+            _FAILS.pop(k, None)
+        if len(_FAILS) > 5000:
+            _FAILS.clear()
     recent = [t for t in _FAILS.get(key, []) if now - t < WINDOW_S]
     _FAILS[key] = recent
     if len(recent) >= MAX_FAILS:
@@ -121,6 +129,9 @@ def signup_open(conn):
     if os.environ.get("ALLOW_SIGNUP", "").lower() in ("1", "true", "yes"):
         return True
     return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+_DUMMY_HASH = hash_password(secrets.token_hex(8))
 
 
 # ── endpoints ──────────────────────────────────────────────
@@ -180,7 +191,8 @@ def login(body: Credentials, request: Request, response: Response):
     _check_throttle(key)
     with db() as conn:
         user = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-        if not user or not check_password(body.password, user["password"]):
+        # Check a password either way, so the response time does not reveal which usernames exist.
+        if not check_password(body.password, user["password"] if user else _DUMMY_HASH) or not user:
             _FAILS.setdefault(key, []).append(time.time())
             raise HTTPException(401, "Wrong username or password")
         _FAILS.pop(key, None)

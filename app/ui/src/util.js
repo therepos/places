@@ -70,6 +70,11 @@ export function sourceName(url) {
   return hit ? hit[1] : h;
 }
 
+/** Only http(s) links may become an href. Anything else is dropped. */
+export function safeUrl(url) {
+  return /^https?:\/\//i.test(String(url || "").trim()) ? String(url).trim() : "";
+}
+
 export function looksLikeUrl(text) {
   return /^https?:\/\/\S+$/i.test(text.trim());
 }
@@ -111,5 +116,5 @@ export function directionsUrl(app, place) {
   }
   if (app === "apple") return at ? `https://maps.apple.com/?daddr=${at}&q=${name}` : `https://maps.apple.com/?q=${name}`;
   if (at) return `https://www.google.com/maps/dir/?api=1&destination=${at}`;
-  return place.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`;
+  return safeUrl(place.google_maps_url) || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`;
 }

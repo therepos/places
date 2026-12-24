@@ -14,6 +14,7 @@ from places import inbox_out
 router = APIRouter(prefix="/api/inbox", dependencies=[Depends(current_user)])
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_OPEN_ITEMS = 2000  # per person; a full inbox is a sign something is looping
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
 
 
@@ -55,6 +56,9 @@ def normalise(url, title, text):
 
 async def add_item(user_id, url="", title="", text="", words="", file: Optional[UploadFile] = None):
     url, title = normalise(url, title, text)
+    with db() as conn:
+        if conn.execute("SELECT COUNT(*) FROM inbox WHERE user_id=? AND done=0", (user_id,)).fetchone()[0] >= MAX_OPEN_ITEMS:
+            raise HTTPException(409, "Your inbox is full. Sort or delete some items first.")
     image_name = image_type = ""
     if file is not None and file.filename is not None:
         data = await file.read(MAX_IMAGE_BYTES + 1)

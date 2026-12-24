@@ -7,7 +7,7 @@ from fastapi.responses import Response
 import geo
 from auth import current_user
 from db import db, today
-from places import _json, dest_out, place_out
+from places import _json, _safe_url, dest_out, place_out
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
@@ -76,7 +76,6 @@ async def import_backup(file: UploadFile = File(...), user=Depends(current_user)
             if isinstance(hours, str):
                 hours = [h.strip() for h in hours.split("|") if h.strip()]
             photos = [x for x in (p.get("photos") or []) if isinstance(x, str) and x.startswith("places/")]
-            src = str(p.get("source_url") or "")
             conn.execute(
                 """INSERT INTO places (user_id,destination_id,located,name,lat,lng,saved,address,country,city,district,
                    local_name,local_address,photos,google_place_id,google_maps_url,phone,website,rating,rating_count,
@@ -85,13 +84,13 @@ async def import_backup(file: UploadFile = File(...), user=Depends(current_user)
                 (uid, dest, 1 if located else 0, name, lat or 0 if located else 0, lng or 0 if located else 0,
                  str(p.get("saved") or today())[:10], str(p.get("address") or ""), str(p.get("country") or ""),
                  hint, str(p.get("district") or ""), str(p.get("local_name") or ""), str(p.get("local_address") or ""),
-                 json.dumps(photos), gid, str(p.get("google_maps_url") or ""), str(p.get("phone") or ""),
-                 str(p.get("website") or ""), _num(p.get("rating")) or 0, int(_num(p.get("rating_count")) or 0),
+                 json.dumps(photos), gid, _safe_url(p.get("google_maps_url")), str(p.get("phone") or "")[:60],
+                 _safe_url(p.get("website")), _num(p.get("rating")) or 0, int(_num(p.get("rating_count")) or 0),
                  str(p.get("price_level") or ""), json.dumps(hours),
                  json.dumps(p.get("periods") if isinstance(p.get("periods"), list) else []),
                  p.get("utc_offset") if isinstance(p.get("utc_offset"), int) else None,
                  str(p.get("place_type") or ""), str(p.get("note") or p.get("notes") or "")[:4000],
-                 src if src.lower().startswith(("http://", "https://")) else "", str(p.get("source_title") or "")[:300],
+                 _safe_url(p.get("source_url")), str(p.get("source_title") or "")[:300],
                  1 if p.get("visited") else 0, str(p.get("visited_at") or "")[:10]),
             )
             touched.add(dest)

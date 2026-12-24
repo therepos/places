@@ -151,8 +151,9 @@ class PlaceIn(BaseModel):
 
 
 def _safe_url(url):
-    url = (url or "").strip()
-    return url if url.lower().startswith(("http://", "https://")) else ""
+    """Only web links are stored. Blocks javascript: and similar schemes that would run when tapped."""
+    url = str(url or "").strip()
+    return url[:2000] if url.lower().startswith(("http://", "https://")) else ""
 
 
 @router.post("/places")

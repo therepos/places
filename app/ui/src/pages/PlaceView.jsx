@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../store.jsx";
 import { goBack, navigate } from "../router.jsx";
-import { directionsUrl, openState, shortDate, sourceName, todayHours } from "../util.js";
+import { directionsUrl, openState, safeUrl, shortDate, sourceName, todayHours } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import Photo from "../components/Photo.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
@@ -19,6 +19,9 @@ export default function PlaceView({ place, panel = false, onClose }) {
   const open = openState(place);
   const today = todayHours(place);
   const copyText = place.local_address || place.address || place.name;
+  const sourceUrl = safeUrl(place.source_url);
+  const website = safeUrl(place.website);
+  const mapsUrl = safeUrl(place.google_maps_url);
   const Title = panel ? "h2" : "h1";
 
   const copy = async () => {
@@ -62,12 +65,12 @@ export default function PlaceView({ place, panel = false, onClose }) {
         {place.local_name && <p className="local" lang="und">{place.local_name}</p>}
         <p className="kind">{[place.place_type, place.district, dest?.name].filter(Boolean).join(" · ")}</p>
 
-        {place.note || place.source_url ? (
+        {place.note || sourceUrl ? (
           <div className="why">
             {place.note ? <p>{place.note}</p> : <button className="text-btn" onClick={() => setSheet("edit")}>Add why you saved this</button>}
-            {place.source_url && (
-              <a href={place.source_url} target="_blank" rel="noopener noreferrer">
-                <Icon name="link" size={13} /> From {sourceName(place.source_url)} · saved {shortDate(place.saved)}
+            {sourceUrl && (
+              <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
+                <Icon name="link" size={13} /> From {sourceName(sourceUrl)} · saved {shortDate(place.saved)}
               </a>
             )}
           </div>
@@ -107,12 +110,12 @@ export default function PlaceView({ place, panel = false, onClose }) {
             </div>
           )}
           {place.phone && <div><dt><Icon name="phone" /><span className="sr">Phone</span></dt><dd><a href={`tel:${place.phone.replace(/[^+\d]/g, "")}`}>{place.phone}</a></dd></div>}
-          {place.website && <div><dt><Icon name="web" /><span className="sr">Website</span></dt><dd><a href={place.website} target="_blank" rel="noopener noreferrer">{place.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a></dd></div>}
+          {website && <div><dt><Icon name="web" /><span className="sr">Website</span></dt><dd><a href={website} target="_blank" rel="noopener noreferrer">{website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a></dd></div>}
         </dl>
 
         <p className="google">
           {place.rating > 0 && <>{place.rating.toFixed(1)} on Google · {place.rating_count.toLocaleString()} reviews{place.price_level && ` · ${place.price_level}`} · </>}
-          {place.google_maps_url && <a href={place.google_maps_url} target="_blank" rel="noopener noreferrer">View on Google Maps</a>}
+          {mapsUrl && <a href={mapsUrl} target="_blank" rel="noopener noreferrer">View on Google Maps</a>}
           {!place.located && <> This place has no map position.</>}
         </p>
       </div>

@@ -1,6 +1,7 @@
 """Travel: capture places in a hurry, sort them later, open a destination when you go."""
 import os
 from contextlib import asynccontextmanager
+from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
@@ -41,6 +42,93 @@ CSP = "; ".join([
     f"img-src 'self' data: blob: {_tile_origin()}".strip(), "connect-src 'self'", "worker-src 'self'",
     "manifest-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'",
 ])
+
+
+MAX_BODY_BYTES = 25 * 1024 * 1024
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+class BodyTooLarge(Exception):
+    pass
+
+
+class Guard:
+    """Runs before any request body is read.
+
+    - Refuses writes that a browser marks as coming from another site.
+    - Refuses writes from signed-out callers before their upload is parsed.
+    - Caps the size of any request body, declared or streamed.
+    """
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] not in UNSAFE:
+            return await self.inner(scope, receive, send)
+        path = scope["path"]
+        headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
+
+        async def reply(status, body=b"", extra=()):
+            await send({"type": "http.response.start", "status": status,
+                        "headers": [(b"content-type", b"application/json"), (b"cache-control", b"no-store"), *extra]})
+            await send({"type": "http.response.body", "body": body})
+
+        if headers.get("sec-fetch-site") == "cross-site" and path != "/share":
+            return await reply(403, b'{"detail":"Cross-site request refused"}')
+        try:
+            if int(headers.get("content-length", "0")) > MAX_BODY_BYTES:
+                return await reply(413, b'{"detail":"Request is too large"}')
+        except ValueError:
+            return await reply(400, b'{"detail":"Bad request"}')
+
+        needs_user = path == "/share" or (path.startswith("/api/") and not path.startswith("/api/auth/"))
+        if needs_user:
+            cookie = SimpleCookie()
+            try:
+                cookie.load(headers.get("cookie", ""))
+            except Exception:
+                pass
+            token = cookie[auth.COOKIE].value if auth.COOKIE in cookie else None
+            if not auth.user_from_token(token):
+                if path == "/share":
+                    return await reply(303, extra=[(b"location", b"/")])
+                return await reply(401, b'{"detail":"Not signed in"}')
+
+        seen = 0
+        over = False       # the body went past the cap
+        started = False    # the app has begun its own response
+        replaced = False   # we answered 413 in the app's place
+
+        async def limited():
+            nonlocal seen, over
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > MAX_BODY_BYTES:
+                    over = True
+                    raise BodyTooLarge()
+            return message
+
+        async def tracked(message):
+            nonlocal started, replaced
+            if replaced:
+                return
+            if over and not started:
+                # Whatever error the framework made of the aborted read, the honest answer is 413.
+                replaced = True
+                return await reply(413, b'{"detail":"Request is too large"}')
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.inner(scope, limited, tracked)
+        except BodyTooLarge:
+            if not started and not replaced:
+                await reply(413, b'{"detail":"Request is too large"}')
+
+
+app.add_middleware(Guard)
 
 
 @app.middleware("http")

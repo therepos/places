@@ -86,7 +86,3 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(PHOTOS, req).catch(() => new Response("", { status: 504 })));
   }
 });
-
-self.addEventListener("message", (event) => {
-  if (event.data === "signed-out") event.waitUntil(caches.delete(PHOTOS));
-});

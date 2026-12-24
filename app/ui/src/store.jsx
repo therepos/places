@@ -7,6 +7,13 @@ const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const EMPTY = { destinations: [], places: [], inbox: [] };
+
+/** Photos and inbox images are cached for offline use. Never let them outlive the session they belong to. */
+function clearPrivateCaches() {
+  try {
+    window.caches?.delete("travel-photos-v1");
+  } catch { /* not available */ }
+}
 const USER_KEY = "travel:user";
 const stateKey = (id) => `travel:state:${id}`;
 
@@ -55,9 +62,12 @@ export function AppProvider({ children }) {
       applyState(await api("/state"), id);
       setOffline(false);
     } catch (e) {
-      if (e.status === 401) {
+      if (e.status === 401) { // session ended elsewhere: leave nothing of this account on the device
         setUser(null);
+        setData(EMPTY);
         write(USER_KEY, null);
+        write(stateKey(id), null);
+        clearPrivateCaches();
       } else if (e.status === 0) setOffline(true);
     }
   }, [user, applyState]);
@@ -150,6 +160,7 @@ export function AppProvider({ children }) {
   const actions = useMemo(() => ({
     signIn: async (mode, body) => {
       const res = await api(`/auth/${mode}`, { method: "POST", body });
+      clearPrivateCaches();
       setUser(res.user);
       write(USER_KEY, res.user);
       setData(read(stateKey(res.user.id)) || EMPTY);
@@ -163,7 +174,7 @@ export function AppProvider({ children }) {
       if (user) write(stateKey(user.id), null);
       write(USER_KEY, null);
       await outbox.clear();
-      navigator.serviceWorker?.controller?.postMessage("signed-out");
+      clearPrivateCaches();
       setUser(null);
       setData(EMPTY);
       try {

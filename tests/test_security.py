@@ -151,3 +151,52 @@ def test_api_key_never_reaches_the_client(alice, fake_google):
     assert "location" not in photo.headers  # streamed, not redirected to a keyed URL
     raw = open(os.environ["DB_PATH"], "rb").read()
     assert key.encode() not in raw
+
+
+def test_cross_site_writes_are_refused(alice):
+    r = alice.post("/api/inbox", data={"text": "x"}, headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403
+    assert alice.delete("/api/places/1", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert alice.post("/api/inbox", data={"text": "ok"}, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
+    assert alice.get("/api/state", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200  # reads carry no risk
+
+
+def test_request_bodies_are_capped(alice, anon):
+    big = b"x" * (main.MAX_BODY_BYTES + 1024)
+    assert alice.post("/api/import", files={"file": ("b.json", big, "application/json")}).status_code == 413
+
+    def chunks():  # no Content-Length header: the cap must hold for streamed bodies too
+        yield b'--BOUND\r\nContent-Disposition: form-data; name="file"; filename="b.json"\r\n\r\n'
+        for _ in range(27):
+            yield b"y" * (1024 * 1024)
+        yield b"\r\n--BOUND--\r\n"
+    stream = {"Content-Type": "multipart/form-data; boundary=BOUND"}
+    assert alice.post("/api/import", content=chunks(), headers=stream).status_code == 413
+
+    # A signed-out caller is turned away before any upload is read.
+    assert anon.post("/api/inbox", files={"file": ("a.png", b"\x89PNG\r\n\x1a\n" + b"0" * 5000, "image/png")}).status_code == 401
+    assert anon.post("/api/import", content=chunks(), headers=stream).status_code == 401
+
+
+def test_imported_links_cannot_carry_scripts(alice):
+    import json
+    bad = {"places": [{"name": "Trap", "lat": 1.0, "lng": 1.0, "website": "javascript:alert(document.cookie)",
+                       "google_maps_url": "data:text/html,<script>1</script>", "source_url": "JaVaScRiPt:alert(1)"}]}
+    assert alice.post("/api/import", files={"file": ("b.json", json.dumps(bad).encode(), "application/json")}).json()["imported"] == 1
+    p = alice.get("/api/state").json()["places"][0]
+    assert p["website"] == "" and p["google_maps_url"] == "" and p["source_url"] == ""
+
+
+def test_inbox_has_a_ceiling(alice, monkeypatch):
+    import inbox
+    monkeypatch.setattr(inbox, "MAX_OPEN_ITEMS", 2)
+    assert alice.post("/api/inbox", data={"text": "one"}).status_code == 200
+    assert alice.post("/api/inbox", data={"text": "two"}).status_code == 200
+    assert alice.post("/api/inbox", data={"text": "three"}).status_code == 409
+
+
+def test_unknown_and_known_usernames_fail_alike(alice):
+    with make_client() as c:
+        a = c.post("/api/auth/login", json={"username": "alice", "password": "nope"})
+        b = c.post("/api/auth/login", json={"username": "nobody", "password": "nope"})
+        assert a.status_code == b.status_code == 401 and a.json() == b.json()

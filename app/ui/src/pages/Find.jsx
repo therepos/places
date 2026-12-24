@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate } from "../router.jsx";
-import { isMapsLink, sourceName, tint } from "../util.js";
+import { isMapsLink, safeUrl, sourceName, tint } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import Sheet from "../components/Sheet.jsx";
 import { ItemThumb, itemTitle } from "./Inbox.jsx";
@@ -127,7 +127,7 @@ export default function Find({ itemId, q = "", link = "" }) {
       <header className="page-head tight">
         <button className="icon-btn" onClick={() => goBack(item ? "/inbox" : "/")} aria-label="Back"><Icon name="back" /></button>
         <h1>Find place</h1>
-        {item?.url && <a className="pill outline" href={item.url} target="_blank" rel="noopener noreferrer">Open post <Icon name="external" size={12} /></a>}
+        {safeUrl(item?.url) && <a className="pill outline" href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer">Open post <Icon name="external" size={12} /></a>}
       </header>
 
       {item && (
