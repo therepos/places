@@ -227,3 +227,44 @@ export function mapsAppFor({ destChoice, usual, country }) {
 
 /** Where the how-to notes live, so the screens can stay short. */
 export const GUIDE_URL = "https://github.com/therepos/places";
+
+// ── positions in mainland China ─────────────────────────────
+// Maps made in China (Google's included) use a shifted grid, GCJ-02, about 500 m off the worldwide
+// one, WGS-84, that OpenStreetMap and a phone's GPS use. Stored positions stay as Google gave them,
+// which is what Amap and Google Maps expect in a link. Only our own map and distances convert.
+const GCJ_A = 6378245.0;
+const GCJ_EE = 0.00669342162296594323;
+function gcjShift(lat, lng) {
+  const x = lng - 105, y = lat - 35, pi = Math.PI;
+  let dLat = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  dLat += ((20 * Math.sin(6 * x * pi) + 20 * Math.sin(2 * x * pi)) * 2) / 3;
+  dLat += ((20 * Math.sin(y * pi) + 40 * Math.sin((y / 3) * pi)) * 2) / 3;
+  dLat += ((160 * Math.sin((y / 12) * pi) + 320 * Math.sin((y * pi) / 30)) * 2) / 3;
+  let dLng = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  dLng += ((20 * Math.sin(6 * x * pi) + 20 * Math.sin(2 * x * pi)) * 2) / 3;
+  dLng += ((20 * Math.sin(x * pi) + 40 * Math.sin((x / 3) * pi)) * 2) / 3;
+  dLng += ((150 * Math.sin((x / 12) * pi) + 300 * Math.sin((x / 30) * pi)) * 2) / 3;
+  const rad = (lat / 180) * pi;
+  const magic = 1 - GCJ_EE * Math.sin(rad) ** 2;
+  return {
+    lat: (dLat * 180) / (((GCJ_A * (1 - GCJ_EE)) / (magic * Math.sqrt(magic))) * pi),
+    lng: (dLng * 180) / ((GCJ_A / Math.sqrt(magic)) * Math.cos(rad) * pi),
+  };
+}
+export function wgsToGcj(lat, lng) {
+  const d = gcjShift(lat, lng);
+  return { lat: lat + d.lat, lng: lng + d.lng };
+}
+export function gcjToWgs(lat, lng) {
+  let at = { lat, lng };
+  for (let i = 0; i < 3; i++) { // the shift barely changes over 500 m, so this settles to under a metre
+    const there = wgsToGcj(at.lat, at.lng);
+    at = { lat: at.lat - (there.lat - lat), lng: at.lng - (there.lng - lng) };
+  }
+  return at;
+}
+/** Where to draw a place on our own map, and measure from. */
+export function onOurMap(point, country) {
+  if (point?.lat == null || !inMainlandChina(country)) return point;
+  return { ...point, ...gcjToWgs(point.lat, point.lng) };
+}

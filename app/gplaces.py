@@ -133,10 +133,13 @@ def destination_hint(parts):
 def _slim(p):
     loc = p.get("location", {})
     parts = parse_components(p.get("addressComponents"))
+    address = p.get("formattedAddress", "")
+    if parts["country_code"] == "CN":  # "..., Chang Ning Qu, Shang Hai Shi, China" reads better tidied
+        address = ", ".join(tidy_cn_name(part) for part in address.split(", "))
     return {
         "google_place_id": p.get("id", ""),
         "name": (p.get("displayName") or {}).get("text", ""),
-        "address": p.get("formattedAddress", ""),
+        "address": address,
         "lat": loc.get("latitude"), "lng": loc.get("longitude"),
         "place_type": (p.get("primaryTypeDisplayName") or {}).get("text", ""),
         "district": parts["district"] or parts["locality"],

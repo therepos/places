@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate } from "../router.jsx";
-import { countryOf, formatKm, km, noteRecentDestination, openState } from "../util.js";
+import { countryOf, formatKm, km, noteRecentDestination, onOurMap, openState } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import MapView from "../components/MapView.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
@@ -25,17 +25,19 @@ export default function Destination({ id, wide, selectedId }) {
     if (selected) setTab(selected.visited ? "visited" : "todo");
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Where each place sits on our map. In mainland China that differs from the stored position.
+  const drawn = useCallback((p) => onOurMap(p, p.country || country), [country]);
   const { todo, visited } = useMemo(() => {
-    const withDistance = all.map((p) => ({ ...p, dist: me && p.located ? km(me, p) : null }));
+    const withDistance = all.map((p) => ({ ...p, dist: me && p.located ? km(me, drawn(p)) : null }));
     const order = (a, b) => (me ? (a.dist ?? 1e9) - (b.dist ?? 1e9) : b.id - a.id);
     return {
       todo: withDistance.filter((p) => !p.visited).sort(order).map((p, i) => ({ ...p, num: i + 1 })),
       visited: withDistance.filter((p) => p.visited).sort(order),
     };
-  }, [all, me]);
+  }, [all, me, drawn]);
 
-  const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located), [todo, visited]);
-  const centre = useMemo(() => (dest?.lat != null ? { lat: dest.lat, lng: dest.lng } : null), [dest?.lat, dest?.lng]);
+  const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located).map(drawn), [todo, visited, drawn]);
+  const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
   const onSelect = useCallback((pid) => navigate(`/p/${pid}`, { replace: location.pathname.startsWith("/p/") }), []);
 
   const locate = () => {
@@ -46,7 +48,7 @@ export default function Destination({ id, wide, selectedId }) {
       (pos) => {
         setLocating(false);
         const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        const nearest = Math.min(...all.filter((p) => p.located).map((p) => km(here, p)), Infinity);
+        const nearest = Math.min(...all.filter((p) => p.located).map((p) => km(here, drawn(p))), Infinity);
         if (nearest > 300) return app.notify(`You are not near ${dest.name}, so the order stays as it is.`);
         setMe(here);
       },

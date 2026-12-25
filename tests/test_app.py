@@ -475,3 +475,14 @@ def test_names_saved_before_the_tidy_are_fixed_once(alice, bob):
     assert places.tidy_saved_cn_names() == 0
     assert [d["name"] for d in alice.get("/api/state").json()["destinations"]] == ["Shang Hai Shi"]
     assert b["destination"]["name"] == "My Shang Hai Shi trip"
+
+
+def test_addresses_in_china_are_tidied_too():
+    from gplaces import _slim
+    comp = lambda text, kind, short="": {"longText": text, "shortText": short, "types": [kind]}
+    place = {"id": "x", "displayName": {"text": "Fu He Hui"}, "location": {"latitude": 31.2, "longitude": 121.4},
+             "formattedAddress": "1037 Yu Yuan Lu, Chang Ning Qu, Shang Hai Shi, China, 200085",
+             "addressComponents": [comp("Chang Ning Qu", "sublocality_level_1"), comp("Shang Hai Shi", "locality"), comp("China", "country", "CN")]}
+    assert _slim(place)["address"] == "1037 Yu Yuan Lu, Changning, Shanghai, China, 200085"
+    place["addressComponents"][-1] = comp("Japan", "country", "JP")
+    assert _slim(place)["address"] == "1037 Yu Yuan Lu, Chang Ning Qu, Shang Hai Shi, China, 200085"
