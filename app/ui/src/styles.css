@@ -164,19 +164,38 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .inbox-banner .dot { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .inbox-banner b { display: block; font-size: 15px; font-weight: 500; } .inbox-banner small { color: var(--mid); font-size: 13px; }
 .inbox-banner em { margin-left: auto; color: var(--mid); font-style: normal; font-weight: 500; font-size: 14px; display: inline-flex; align-items: center; gap: 2px; }
-.dest-grid { display: grid; gap: 12px; }
-.dest-card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; transition: box-shadow .15s; }
-.dest-card:hover { box-shadow: 0 6px 18px var(--shadow); }
-.dest-card .strip { display: flex; gap: 2px; height: 84px; }
-.dest-card .strip .photo { flex: 1; }
-.dest-card .row { display: flex; align-items: center; gap: 10px; padding: 12px 16px 13px; }
-.dest-card .name { font-size: 20px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dest-card .meta { text-align: right; font-size: 13px; line-height: 1.35; }
-.dest-card .meta b { font-weight: 500; }
-.dest-card .meta small { display: block; color: var(--mid); }
+.home-search { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 16px; margin-bottom: 14px; border-radius: 24px;
+  background: var(--surface); border: 2px solid transparent; color: var(--mid); }
+.home-search:focus-within, .home-search.on { border-color: var(--ink); }
+.home-search input, .home-search input:focus { flex: 1; min-width: 0; border: 0; outline: 0; box-shadow: none; border-radius: 0; background: none; color: var(--ink); font: inherit; padding: 0; height: 100%; }
+.home-search input::-webkit-search-cancel-button { display: none; }
+.home-search .icon-btn.plain { border: 0; background: none; color: var(--mid); }
+.dest-groups { display: grid; gap: 16px; }
+.dest-group > .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 6px 8px; }
+.dest-group h2 { font-size: 12px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--mid); }
+.dest-group > .head span { font-size: 12px; color: var(--mid); }
+.dest-group > .hint { margin: 8px 6px 0; }
+.dest-rows { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.dest-rows li + li { border-top: 1px solid var(--line); }
+.dest-card { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 14px; color: var(--ink); }
+.dest-card:hover { background: var(--surface); }
+.dest-card > .icon { color: var(--mid); flex-shrink: 0; }
+.dest-card .t { flex: 1; min-width: 0; display: grid; }
+.dest-card .name { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dest-card small { font-size: 12.5px; color: var(--mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dest-card .count { font-size: 14px; color: var(--mid); white-space: nowrap; }
+.dest-card mark { background: color-mix(in srgb, var(--accent) 38%, transparent); color: inherit; border-radius: 3px; }
+/* A small tinted square with the first letter. The tint is mixed with the theme, so it works in light and dark. */
+.dest-badge { --hue: #5661b3; width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 500; background: color-mix(in srgb, var(--hue) 20%, var(--card)); color: color-mix(in srgb, var(--hue) 55%, var(--ink)); }
+.dest-badge.p1 { --hue: #b4552d; } .dest-badge.p2 { --hue: #2f6fad; } .dest-badge.p3 { --hue: #3c7d3a; }
+.dest-badge.p4 { --hue: #7a4bb0; } .dest-badge.p5 { --hue: #8a6a00; } .dest-badge.p6 { --hue: #b03a5b; }
+.dest-badge.p7 { --hue: #1f7f86; } .dest-badge.p8 { --hue: #8a5a2b; } .dest-badge.p9 { --hue: #5661b3; }
+.empty.small { padding: 28px 16px; }
 .shell.wide .home { max-width: 1040px; }
-.shell.wide .dest-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-.shell.wide .dest-card .strip { height: 120px; }
+.shell.wide .dest-groups { display: block; columns: 2 380px; column-gap: 24px; }
+.shell.wide .dest-group { break-inside: avoid; margin-bottom: 20px; }
+.dest-head .over { display: block; font-size: 12px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--mid); margin: 0 0 2px; }
 
 /* ── destination ────────────────────────────── */
 .dest-page { display: flex; flex-direction: column; }

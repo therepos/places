@@ -150,3 +150,65 @@ export function nameFromLink(linkName, sharedTitle) {
   if (short.length >= 2 && short.length < full.length && full.toLowerCase().includes(short.toLowerCase())) return short;
   return full;
 }
+
+/** A destination's country: what the person set, else the most common country among its places. */
+export function countryOf(dest, places) {
+  if (dest.country) return dest.country;
+  const tally = {};
+  for (const p of places) if (p.destination_id === dest.id && p.country) tally[p.country] = (tally[p.country] || 0) + 1;
+  return Object.keys(tally).sort((a, b) => tally[b] - tally[a] || a.localeCompare(b))[0] || "";
+}
+
+/** Destinations under country headings: biggest country first, those with no country last. */
+export function groupByCountry(destinations, places) {
+  const counts = {};
+  for (const p of places) counts[p.destination_id] = (counts[p.destination_id] || 0) + 1;
+  const groups = {};
+  for (const d of destinations) {
+    const country = countryOf(d, places);
+    const g = (groups[country] ||= { country, total: 0, destinations: [] });
+    g.destinations.push({ ...d, country, count: counts[d.id] || 0 });
+    g.total += counts[d.id] || 0;
+  }
+  const out = Object.values(groups);
+  for (const g of out) g.destinations.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return out.sort((a, b) => !a.country - !b.country || b.total - a.total || a.country.localeCompare(b.country));
+}
+
+/** Search what is already saved. Runs on the device, so it needs no Google lookup. */
+export function searchSaved(text, destinations, places) {
+  const q = text.trim().toLowerCase();
+  if (!q) return { destinations: [], places: [] };
+  const has = (...fields) => fields.some((f) => (f || "").toLowerCase().includes(q));
+  const starts = (name) => ((name || "").toLowerCase().startsWith(q) ? 0 : 1);
+  const names = Object.fromEntries(destinations.map((d) => [d.id, d.name]));
+  return {
+    destinations: destinations.filter((d) => has(d.name, d.country))
+      .sort((a, b) => starts(a.name) - starts(b.name) || a.name.localeCompare(b.name)),
+    places: places.filter((p) => has(p.name, p.local_name, p.note, p.address, p.district, p.city))
+      .sort((a, b) => starts(a.name) - starts(b.name) || a.name.localeCompare(b.name))
+      .slice(0, 40).map((p) => ({ ...p, destination_name: names[p.destination_id] || "" })),
+  };
+}
+
+/** Split a name around the first match, so the match can be highlighted. */
+export function matchParts(name, text) {
+  const q = text.trim();
+  const at = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  return at < 0 ? [name, "", ""] : [name.slice(0, at), name.slice(at, at + q.length), name.slice(at + q.length)];
+}
+
+const recentKey = (userId) => `travel:recent:${userId}`;
+/** The destination this person last opened or added to, on this device. */
+export function recentDestination(userId) {
+  try {
+    return Number(localStorage.getItem(recentKey(userId))) || null;
+  } catch {
+    return null;
+  }
+}
+export function noteRecentDestination(userId, destId) {
+  try {
+    if (userId && destId) localStorage.setItem(recentKey(userId), String(destId));
+  } catch { /* storage is unavailable: the row simply does not show */ }
+}

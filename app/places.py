@@ -49,6 +49,8 @@ def dest_out(r):
     return {
         "id": r["id"], "name": r["name"], "lat": r["lat"], "lng": r["lng"],
         "radius_km": r["radius_km"], "maps_app": r["maps_app"] or "",
+        # Only what the person set by hand. Otherwise the screens take the country from the places inside.
+        "country": r["country"] or "",
     }
 
 
@@ -133,7 +135,9 @@ async def resolve_link(body: LinkIn, user=Depends(current_user)):
     out = {"kind": "maps", **parsed, "url": body.url}
     with db() as conn:
         if parsed["lat"] is not None:
-            out["joins"] = geo.preview(conn, user["id"], parsed["lat"], parsed["lng"], parsed["name"])
+            # A new destination is named after the area, never after the place itself.
+            area = gplaces.guess_area_name(parsed["name"]) if "," in parsed["name"] else ""
+            out["joins"] = geo.preview(conn, user["id"], parsed["lat"], parsed["lng"], area)
         elif parsed["near_lat"] is not None:
             # A phone link: no exact position, but enough to say which destination it belongs to.
             guess = gplaces.guess_area_name(parsed["name"])
@@ -156,6 +160,8 @@ class PlaceIn(BaseModel):
     note: str = Field(default="", max_length=4000)
     source_url: str = Field(default="", max_length=2000)
     source_title: str = Field(default="", max_length=300)
+    # The address a Maps link carried, for places saved without a Google lookup.
+    address: str = Field(default="", max_length=400)
 
 
 def _safe_url(url):
@@ -201,7 +207,7 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
         else:
             dest_id = geo.find_or_create_by_name(conn, uid, body.destination_name, reach)
 
-        g = d or {}
+        g = d or {"address": body.address.strip(), "country": gplaces.country_from_address(body.address)}
         cur = conn.execute(
             """INSERT INTO places (user_id,destination_id,dest_manual,located,name,lat,lng,saved,
                address,country,city,district,local_name,local_address,photos,google_place_id,google_maps_url,
@@ -308,16 +314,17 @@ class DestPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=80)
     radius_km: Optional[float] = Field(default=None, ge=1, le=500)
     maps_app: Optional[str] = Field(default=None, pattern="^(google|amap|apple|)$")
+    country: Optional[str] = Field(default=None, max_length=60)
 
 
 @router.patch("/destinations/{dest_id}")
 def update_destination(dest_id: int, body: DestPatch, user=Depends(current_user)):
     with db() as conn:
         _own_dest(conn, user, dest_id)
-        for col in ("name", "radius_km", "maps_app"):
+        for col in ("name", "radius_km", "maps_app", "country"):
             val = getattr(body, col)
             if val is not None:
-                conn.execute(f"UPDATE destinations SET {col}=? WHERE id=?", (val.strip() if col == "name" else val, dest_id))
+                conn.execute(f"UPDATE destinations SET {col}=? WHERE id=?", (val.strip() if isinstance(val, str) else val, dest_id))
         return {"destination": dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone())}
 
 

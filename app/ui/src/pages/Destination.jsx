@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate } from "../router.jsx";
-import { formatKm, km, openState } from "../util.js";
+import { countryOf, formatKm, km, noteRecentDestination, openState } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import MapView from "../components/MapView.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
@@ -16,6 +16,9 @@ export default function Destination({ id, wide, selectedId }) {
   const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "merge"
 
   const all = useMemo(() => app.data.places.filter((p) => p.destination_id === id), [app.data.places, id]);
+  const country = dest ? countryOf(dest, all) : "";
+
+  useEffect(() => { noteRecentDestination(app.user?.id, id); }, [app.user?.id, id]);
   const selected = all.find((p) => p.id === selectedId);
 
   useEffect(() => {
@@ -76,6 +79,7 @@ export default function Destination({ id, wide, selectedId }) {
       <section className="dest-list" aria-label={`Places in ${dest.name}`}>
         <header className="dest-head">
           <div>
+            {country && country !== dest.name && <span className="over">{country}</span>}
             <h1>{dest.name}</h1>
             <p>{all.length} {all.length === 1 ? "place" : "places"} · {me ? "nearest first" : "newest first"}</p>
           </div>
@@ -115,14 +119,14 @@ export default function Destination({ id, wide, selectedId }) {
 
       {menu === "menu" && (
         <Sheet title={dest.name} onClose={() => setMenu(null)}>
-          <Option icon="note" label="Rename or change reach" hint={`Covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
+          <Option icon="note" label="Edit name, country or reach" hint={`${country || "No country yet"} · covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
           {app.data.destinations.length > 1 && (
             <Option icon="move" label="Merge into another destination" hint="Moves every place here, then removes this one" onClick={() => setMenu("merge")} />
           )}
           <Option icon="download" label="Download for Google My Maps" hint="A KML file with every pin" href={`/api/destinations/${id}/kml`} onClick={() => setMenu(null)} />
         </Sheet>
       )}
-      {menu === "rename" && <Rename dest={dest} onClose={() => setMenu(null)} />}
+      {menu === "rename" && <Rename dest={dest} detected={countryOf({ ...dest, country: "" }, all)} onClose={() => setMenu(null)} />}
       {menu === "merge" && (
         <Sheet title={`Merge ${dest.name} into`} onClose={() => setMenu(null)}>
           {app.data.destinations.filter((d) => d.id !== id).map((d) => (
@@ -137,18 +141,25 @@ export default function Destination({ id, wide, selectedId }) {
   );
 }
 
-function Rename({ dest, onClose }) {
+function Rename({ dest, detected, onClose }) {
   const app = useApp();
   const [name, setName] = useState(dest.name);
+  const [country, setCountry] = useState(dest.country);
+  const known = [...new Set([...app.data.places.map((p) => p.country), ...app.data.destinations.map((d) => d.country)].filter(Boolean))].sort();
   const [radius, setRadius] = useState(String(Math.round(dest.radius_km)));
   return (
     <Sheet title="Edit destination" onClose={onClose}>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
         const km = Math.min(500, Math.max(1, Number(radius) || dest.radius_km));
-        if (name.trim() && (await app.updateDestination(dest.id, { name: name.trim(), radius_km: km }))) onClose();
+        if (name.trim() && (await app.updateDestination(dest.id, { name: name.trim(), radius_km: km, country: country.trim() }))) onClose();
       }}>
         <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></label>
+        <label>Country
+          <input value={country} onChange={(e) => setCountry(e.target.value)} maxLength={60} list="known-countries" placeholder={detected || "For example Japan"} />
+          <small>{detected ? `Leave empty to keep ${detected}, taken from the places inside.` : "Groups this destination on the home screen."}</small>
+        </label>
+        <datalist id="known-countries">{known.map((c) => <option key={c} value={c} />)}</datalist>
         <label>Reach, in kilometres
           <input value={radius} onChange={(e) => setRadius(e.target.value)} type="number" inputMode="numeric" min={1} max={500} step={1} required />
           <small>New places within this distance of the centre are filed here.</small>

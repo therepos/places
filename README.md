@@ -8,6 +8,8 @@ Save places you come across. Open a destination when you travel.
 
 A destination is yours: a name, a centre and a radius. A new place joins the nearest destination that covers it, or starts a new one. Google's idea of a "city" is only used as a naming suggestion.
 
+The home screen lists destinations under their country. Once the list is long, a search box finds any destination or place you saved, and the destination you used last sits at the top.
+
 Self-hosted. One Docker container, one SQLite file.
 
 ![Capture, sort and go on a phone](docs/screens-phone.jpg)
@@ -89,6 +91,8 @@ With a key, typing a name finds the place with its hours, photos and local-langu
 The key stays on the server. It is sent to Google in a request header only, never placed in a URL and never sent to the browser. Photos are streamed through the server. A search costs one basic Text Search call; saving a place costs up to two Place Details calls. Nothing is fetched while you browse.
 
 ### Settings
+
+Every setting is listed in `.env.example`. Copy it to `.env` next to `docker-compose.yml`, or load it into a Portainer stack with "Load variables from .env file".
 
 | Variable | Default | Purpose |
 |---|---|---|

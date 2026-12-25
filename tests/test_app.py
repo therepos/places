@@ -376,3 +376,43 @@ def test_phone_link_saves_under_the_right_destination_without_a_key(alice, monke
     # A place with a real position nearby still joins the same destination.
     exact = alice.post("/api/places", json={"name": "Marina Bay Sands", "lat": 1.2834, "lng": 103.8607}).json()
     assert exact["place"]["destination_id"] == first["destination"]["id"] and exact["place"]["located"] is True
+
+
+# ── countries ─────────────────────────────────────────────────────────────
+def test_country_is_read_from_the_end_of_a_full_address():
+    from gplaces import country_from_address as c
+    assert c("400 Orchard Rd, #04-02 LaPasta, Orchard Towers, Singapore 238875") == "Singapore"
+    assert c("1 Chome-1-2 Oshiage, Sumida City, Tokyo 131-0045, Japan") == "Japan"
+    assert c("221B Baker St, London NW1 6XE, UK") == "United Kingdom"
+    assert c("1 Infinite Loop, Cupertino, CA 95014, USA") == "United States"
+    assert c("LaPasta, Orchard Towers") == ""       # a name, not an address
+    assert c("LaPasta") == "" and c("") == ""
+    assert c("12 Some Rd, Area, 238875") == ""       # nothing but a postcode at the end
+
+
+def test_a_place_filed_from_a_phone_link_keeps_its_address_and_country(alice):
+    r = alice.post("/api/places", json={"name": "LaPasta", "near_lat": 1.3, "near_lng": 103.83, "destination_name": "Singapore",
+                                        "address": "400 Orchard Rd, #04-02 LaPasta, Orchard Towers, Singapore 238875"})
+    assert r.status_code == 200, r.text
+    place = r.json()["place"]
+    assert place["name"] == "LaPasta" and place["country"] == "Singapore" and place["address"].startswith("400 Orchard Rd")
+
+
+def test_a_destination_country_can_be_set_by_hand(alice, bob):
+    dest = alice.post("/api/places", json={"name": "Warung", "destination_name": "Bali"}).json()["destination"]
+    assert dest["country"] == ""
+    r = alice.patch(f"/api/destinations/{dest['id']}", json={"country": "  Indonesia "})
+    assert r.json()["destination"]["country"] == "Indonesia"
+    assert [d["country"] for d in alice.get("/api/state").json()["destinations"]] == ["Indonesia"]
+    assert bob.patch(f"/api/destinations/{dest['id']}", json={"country": "Mine"}).status_code == 404
+    # It survives a backup and restore.
+    backup = alice.get("/api/export").content
+    restored = bob.post("/api/import", files={"file": ("backup.json", backup, "application/json")})
+    assert restored.status_code == 200, restored.text
+    assert [d["country"] for d in bob.get("/api/state").json()["destinations"]] == ["Indonesia"]
+
+
+def test_a_new_destination_is_never_named_after_the_place_in_the_link(alice):
+    link = "https://www.google.com/maps/place/Tsutaya+Books/@31.2139,121.427,17z/data=!3d31.2139!4d121.4270"
+    r = alice.post("/api/resolve-link", json={"url": link}).json()
+    assert r["name"] == "Tsutaya Books" and r["joins"] == {"id": None, "name": "", "km": None}

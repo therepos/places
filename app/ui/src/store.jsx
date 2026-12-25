@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { noteRecentDestination } from "./util.js";
 import { api } from "./api.js";
 import { CLAIM_MS, outbox, toForm } from "./outbox.js";
 import { navigate } from "./router.jsx";
@@ -217,7 +218,11 @@ export function AppProvider({ children }) {
     },
     search: (q, near) => api(`/search?q=${encodeURIComponent(q)}${near ? `&lat=${near.lat}&lng=${near.lng}` : ""}`),
     resolveLink: (url) => api("/resolve-link", { method: "POST", body: { url } }),
-    savePlace: (body) => act(() => api("/places", { method: "POST", body })),
+    savePlace: async (body) => {
+      const res = await act(() => api("/places", { method: "POST", body }));
+      if (res?.destination) noteRecentDestination(user?.id, res.destination.id);
+      return res;
+    },
     updatePlace: (id, body) => act(() => api(`/places/${id}`, { method: "PATCH", body })),
     setVisited: (id, visited) => {
       setData((d) => ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, visited } : p)) }));

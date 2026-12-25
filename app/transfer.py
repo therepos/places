@@ -113,8 +113,8 @@ async def import_backup(file: UploadFile = File(...), user=Depends(current_user)
                 radius = min(500.0, max(1.0, _num(d.get("radius_km")) or geo.DEFAULT_RADIUS_KM))
                 app = d.get("maps_app") if d.get("maps_app") in MAP_APPS else ""
                 cur = conn.execute(
-                    "INSERT INTO destinations (user_id,name,lat,lng,radius_km,maps_app,created) VALUES (?,?,?,?,?,?,?)",
-                    (uid, name, lat, lng, radius, app, today()))
+                    "INSERT INTO destinations (user_id,name,lat,lng,radius_km,maps_app,country,created) VALUES (?,?,?,?,?,?,?,?)",
+                    (uid, name, lat, lng, radius, app, _text(d.get("country"), 60).strip(), today()))
                 created.add(cur.lastrowid)
             by_name[name.lower()] = row["id"] if row else cur.lastrowid
 
