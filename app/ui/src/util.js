@@ -331,21 +331,3 @@ export function routeUrl(stops, origin) {
   if (leg.length > 1) params.set("waypoints", leg.slice(0, -1).map(at).join("|"));
   return `https://www.google.com/maps/dir/?${params}`;
 }
-
-const planKey = (userId, destId) => `places:plan:${userId}:${destId}`;
-const todayStamp = () => new Date().toLocaleDateString("en-CA");
-/** The order suggested for this destination today, on this device. Yesterday's is forgotten. */
-export function readPlan(userId, destId) {
-  try {
-    const plan = JSON.parse(localStorage.getItem(planKey(userId, destId)));
-    return plan && plan.day === todayStamp() && Array.isArray(plan.ids) ? plan : null;
-  } catch {
-    return null;
-  }
-}
-export function writePlan(userId, destId, plan) {
-  try {
-    if (plan) localStorage.setItem(planKey(userId, destId), JSON.stringify({ ...plan, day: todayStamp() }));
-    else localStorage.removeItem(planKey(userId, destId));
-  } catch { /* storage is unavailable: the order lasts until the page is left */ }
-}

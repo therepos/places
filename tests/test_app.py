@@ -486,3 +486,56 @@ def test_addresses_in_china_are_tidied_too():
     assert _slim(place)["address"] == "1037 Yu Yuan Lu, Changning, Shanghai, China, 200085"
     place["addressComponents"][-1] = comp("Japan", "country", "JP")
     assert _slim(place)["address"] == "1037 Yu Yuan Lu, Chang Ning Qu, Shang Hai Shi, China, 200085"
+
+
+# ── favorites, routes and acting on several places ────────────────────────
+def test_a_place_can_be_a_favorite_and_it_survives_a_backup(alice, bob):
+    p = alice.post("/api/places", json={"name": "Mong Bakery", "destination_name": "Batu Pahat"}).json()["place"]
+    assert p["favorite"] is False
+    assert alice.patch(f"/api/places/{p['id']}", json={"favorite": True, "visited": True}).json()["place"]["favorite"] is True
+    assert bob.patch(f"/api/places/{p['id']}", json={"favorite": False}).status_code == 404
+    backup = alice.get("/api/export").content
+    bob.post("/api/import", files={"file": ("backup.json", backup, "application/json")})
+    restored = bob.get("/api/state").json()["places"][0]
+    assert restored["favorite"] is True and restored["visited"] is True
+    assert alice.patch(f"/api/places/{p['id']}", json={"favorite": False}).json()["place"]["favorite"] is False
+
+
+def test_several_places_at_once(alice, bob):
+    ids = [alice.post("/api/places", json={"name": f"Stop {i}", "lat": 1.28 + i / 100, "lng": 103.85, "destination_name": "Singapore"}).json()["place"]["id"] for i in range(4)]
+    theirs = bob.post("/api/places", json={"name": "Bob's", "destination_name": "Tokyo"}).json()["place"]["id"]
+    assert alice.post("/api/places/bulk", json={"ids": ids[:2] + [theirs], "action": "visited"}).json() == {"changed": 2}
+    state = alice.get("/api/state").json()
+    assert sorted(p["id"] for p in state["places"] if p["visited"]) == ids[:2]
+    assert bob.get("/api/state").json()["places"][0]["visited"] is False  # someone else's place is left alone
+    assert alice.post("/api/places/bulk", json={"ids": ids[:1], "action": "unvisited"}).json() == {"changed": 1}
+    assert alice.post("/api/places/bulk", json={"ids": ids[:3] + [theirs], "action": "delete"}).json() == {"changed": 3}
+    assert [p["id"] for p in alice.get("/api/state").json()["places"]] == ids[3:]
+    assert len(bob.get("/api/state").json()["places"]) == 1
+    # Deleting the last place takes the empty destination with it, as deleting one by one does.
+    alice.post("/api/places/bulk", json={"ids": ids[3:], "action": "delete"})
+    assert alice.get("/api/state").json()["destinations"] == []
+    for bad in ({"ids": [], "action": "delete"}, {"ids": ids, "action": "explode"}, {"ids": list(range(600)), "action": "delete"}):
+        assert alice.post("/api/places/bulk", json=bad).status_code == 422
+
+
+def test_a_route_is_saved_with_its_destination(alice, bob):
+    made = [alice.post("/api/places", json={"name": f"Stop {i}", "lat": 1.28 + i / 100, "lng": 103.85, "destination_name": "Singapore"}).json() for i in range(3)]
+    dest, ids = made[0]["destination"]["id"], [m["place"]["id"] for m in made]
+    other = alice.post("/api/places", json={"name": "Elsewhere", "lat": 35.6, "lng": 139.7, "destination_name": "Tokyo"}).json()["place"]["id"]
+    assert made[0]["destination"]["route"] is None
+    r = alice.put(f"/api/destinations/{dest}/route", json={"ids": [ids[2], ids[0]], "start": ids[2]})
+    assert r.json()["destination"]["route"] == {"ids": [ids[2], ids[0]], "start": ids[2], "here": None}
+    r = alice.put(f"/api/destinations/{dest}/route", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}})
+    assert r.json()["destination"]["route"] == {"ids": ids, "start": "me", "here": {"lat": 1.3, "lng": 103.8}}
+    assert next(d for d in alice.get("/api/state").json()["destinations"] if d["id"] == dest)["route"]["ids"] == ids
+    # Only this destination's own places, a start that is on the route, and somewhere to start from.
+    assert alice.put(f"/api/destinations/{dest}/route", json={"ids": [ids[0], other], "start": ids[0]}).status_code == 400
+    assert alice.put(f"/api/destinations/{dest}/route", json={"ids": ids[:2], "start": ids[2]}).status_code == 400
+    assert alice.put(f"/api/destinations/{dest}/route", json={"ids": ids}).status_code == 400
+    assert bob.put(f"/api/destinations/{dest}/route", json={"ids": ids, "start": ids[0]}).status_code == 404
+    assert bob.delete(f"/api/destinations/{dest}/route").status_code == 404
+    # A backup does not carry the route, because place ids change on restore.
+    assert all("route" not in d for d in json.loads(alice.get("/api/export").content)["destinations"])
+    assert alice.delete(f"/api/destinations/{dest}/route").json() == {"ok": True}
+    assert next(d for d in alice.get("/api/state").json()["destinations"] if d["id"] == dest)["route"] is None

@@ -65,7 +65,11 @@ export default function PlaceView({ place, panel = false, onClose }) {
       </div>
 
       <div className="place-body">
-        <Title className="serif title">{place.name}</Title>
+        <div className="title-row">
+          <Title className="serif title">{place.name}</Title>
+          <button className={`star${place.favorite ? " on" : ""}`} aria-pressed={place.favorite} aria-label="Favorite"
+            onClick={() => app.setFavorite(place.id, !place.favorite)}><Icon name={place.favorite ? "starFill" : "star"} size={24} /></button>
+        </div>
         {place.local_name && <p className="local" lang="und">{place.local_name}</p>}
         <p className="kind">{[place.place_type, place.district, dest?.name].filter(Boolean).join(" · ")}</p>
 

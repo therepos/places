@@ -58,11 +58,17 @@ Directions open in Amap for places in mainland China and in Google Maps everywhe
 
 ### Plan a day
 
-In a destination, tap "Suggest an order". Choose where you start: where you are now, or a saved place such as your hotel. Places puts the stops you have not visited into the shortest order, numbers them on the map, and shows the distance between each.
+In a destination, tap **Select**, or hold a place, and tick the places you want. The bar at the bottom then offers:
 
-- "Open the route in Google Maps" opens every stop as one route. In mainland China it opens the next stop in Amap, one at a time.
-- Distances are straight lines, so the real walk is somewhat longer.
-- The order is kept on that device for the day. Tick a place as visited and it drops out. "Back to newest first" clears it.
+- **Route.** Choose where you start: your location, or one of the ticked places, such as your hotel. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. The route is saved with the destination and shows on all your devices until you tap **Remove**. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
+- **Visited.** Marks the ticked places as visited.
+- **Delete.** Asks once, then removes them.
+
+Distances are straight lines, so the real walk is somewhat longer.
+
+### Visited and favorites
+
+Tap a place's number once you have been there. It moves to the Visited tab, and drops off a route if it was on one. Tap the star on a visited place to make it a favorite. Favorites are listed first in the Visited tab, which makes it the list to open when someone asks where to go.
 
 ### Backup
 

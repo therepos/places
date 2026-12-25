@@ -67,7 +67,7 @@ PLACE_COLUMNS = [
     ("hours", "TEXT DEFAULT ''"), ("periods", "TEXT DEFAULT '[]'"), ("utc_offset", "INTEGER"),
     ("place_type", "TEXT DEFAULT ''"),
     ("note", "TEXT DEFAULT ''"), ("source_url", "TEXT DEFAULT ''"), ("source_title", "TEXT DEFAULT ''"),
-    ("visited", "INTEGER DEFAULT 0"), ("visited_at", "TEXT DEFAULT ''"),
+    ("visited", "INTEGER DEFAULT 0"), ("visited_at", "TEXT DEFAULT ''"), ("favorite", "INTEGER DEFAULT 0"),
 ]
 
 
@@ -151,6 +151,8 @@ def init_db():
             conn.execute("ALTER TABLE inbox ADD COLUMN client_key TEXT DEFAULT ''")
         if "country" not in _columns(conn, "destinations"):  # set by hand; otherwise taken from its places
             conn.execute("ALTER TABLE destinations ADD COLUMN country TEXT DEFAULT ''")
+        if "route" not in _columns(conn, "destinations"):  # the saved route through some of its places, as JSON
+            conn.execute("ALTER TABLE destinations ADD COLUMN route TEXT DEFAULT ''")
         if "image_size" not in inbox_cols:
             conn.execute("ALTER TABLE inbox ADD COLUMN image_size INTEGER DEFAULT 0")
             for row in conn.execute("SELECT id, image FROM inbox WHERE image!=''").fetchall():

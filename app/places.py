@@ -42,6 +42,7 @@ def place_out(r):
         "photo_count": len(_json(r["photos"], [])),
         "note": r["note"] or "", "source_url": r["source_url"] or "", "source_title": r["source_title"] or "",
         "visited": bool(r["visited"]), "visited_at": r["visited_at"] or "", "saved": r["saved"] or "",
+        "favorite": bool(r["favorite"]),
     }
 
 
@@ -51,6 +52,8 @@ def dest_out(r):
         "radius_km": r["radius_km"], "maps_app": r["maps_app"] or "",
         # Only what the person set by hand. Otherwise the screens take the country from the places inside.
         "country": r["country"] or "",
+        # A saved route: {"ids": [place ids in order], "start": "me" or a place id, "here": {lat, lng} or None}.
+        "route": _json(r["route"], {}) or None,
     }
 
 
@@ -258,6 +261,7 @@ class PlacePatch(BaseModel):
     note: Optional[str] = Field(default=None, max_length=4000)
     source_url: Optional[str] = Field(default=None, max_length=2000)
     visited: Optional[bool] = None
+    favorite: Optional[bool] = None
     destination_id: Optional[int] = None
 
 
@@ -274,6 +278,8 @@ def update_place(place_id: int, body: PlacePatch, user=Depends(current_user)):
             sets.append("source_url=?"); vals.append(_safe_url(body.source_url))
         if body.visited is not None:
             sets += ["visited=?", "visited_at=?"]; vals += [1 if body.visited else 0, today() if body.visited else ""]
+        if body.favorite is not None:
+            sets.append("favorite=?"); vals.append(1 if body.favorite else 0)
         old_dest = row["destination_id"]
         if body.destination_id is not None and body.destination_id != old_dest:
             new_dest = _own_dest(conn, user, body.destination_id)["id"]
@@ -292,6 +298,32 @@ def delete_place(place_id: int, user=Depends(current_user)):
         conn.execute("DELETE FROM places WHERE id=?", (place_id,))
         _drop_if_empty(conn, row["destination_id"])
     return {"ok": True}
+
+
+class Bulk(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+    action: str = Field(pattern="^(visited|unvisited|delete)$")
+
+
+@router.post("/places/bulk")
+def bulk(body: Bulk, user=Depends(current_user)):
+    """One action on several places at once. Places that are not this person's are silently left alone."""
+    with db() as conn:
+        marks = ",".join("?" * len(body.ids))
+        own = conn.execute(f"SELECT id, destination_id FROM places WHERE user_id=? AND id IN ({marks})",
+                           (user["id"], *body.ids)).fetchall()
+        ids = [r["id"] for r in own]
+        if ids:
+            marks = ",".join("?" * len(ids))
+            if body.action == "delete":
+                conn.execute(f"DELETE FROM places WHERE id IN ({marks})", ids)
+                for dest_id in {r["destination_id"] for r in own}:
+                    _drop_if_empty(conn, dest_id)
+            else:
+                on = body.action == "visited"
+                conn.execute(f"UPDATE places SET visited=?, visited_at=? WHERE id IN ({marks})",
+                             (1 if on else 0, today() if on else "", *ids))
+    return {"changed": len(ids)}
 
 
 @router.post("/places/{place_id}/refresh")
@@ -349,6 +381,42 @@ def update_destination(dest_id: int, body: DestPatch, user=Depends(current_user)
             if val is not None:
                 conn.execute(f"UPDATE destinations SET {col}=? WHERE id=?", (val.strip() if isinstance(val, str) else val, dest_id))
         return {"destination": dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone())}
+
+
+class Here(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class RouteIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+    start: Optional[int] = None  # a place id to start from. None means "where I was", given in `here`
+    here: Optional[Here] = None
+
+
+@router.put("/destinations/{dest_id}/route")
+def save_route(dest_id: int, body: RouteIn, user=Depends(current_user)):
+    """Keep one route through some of a destination's places, so it need not be worked out again."""
+    with db() as conn:
+        _own_dest(conn, user, dest_id)
+        mine = {r["id"] for r in conn.execute("SELECT id FROM places WHERE user_id=? AND destination_id=?", (user["id"], dest_id))}
+        ids = list(dict.fromkeys(body.ids))
+        if not set(ids) <= mine or (body.start is not None and body.start not in ids):
+            raise HTTPException(400, "A route can only use places in this destination")
+        if body.start is None and body.here is None:
+            raise HTTPException(400, "A route needs a place to start from")
+        route = {"ids": ids, "start": body.start if body.start is not None else "me",
+                 "here": body.here.model_dump() if body.start is None else None}
+        conn.execute("UPDATE destinations SET route=? WHERE id=?", (json.dumps(route), dest_id))
+        return {"destination": dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone())}
+
+
+@router.delete("/destinations/{dest_id}/route")
+def remove_route(dest_id: int, user=Depends(current_user)):
+    with db() as conn:
+        _own_dest(conn, user, dest_id)
+        conn.execute("UPDATE destinations SET route='' WHERE id=?", (dest_id,))
+    return {"ok": True}
 
 
 class MergeIn(BaseModel):

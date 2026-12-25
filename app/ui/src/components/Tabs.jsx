@@ -1,0 +1,20 @@
+import { useApp } from "../store.jsx";
+import { Link } from "../router.jsx";
+import Icon from "./Icon.jsx";
+
+/** The bottom bar on phones. `path` decides which of the two is shown as current. */
+export default function Tabs({ path }) {
+  const { data, pending } = useApp();
+  const waiting = data.inbox.length + pending;
+  const home = path === "/" || path.startsWith("/d/");
+  return (
+    <nav className="tabs" aria-label="Main">
+      <Link to="/" className={home ? "on" : ""} aria-current={path === "/" ? "page" : undefined}>
+        <span className="tab-icon"><Icon name="globe" size={20} /></span>Destinations
+      </Link>
+      <Link to="/inbox" className={path === "/inbox" ? "on" : ""} aria-current={path === "/inbox" ? "page" : undefined}>
+        <span className="tab-icon"><Icon name="inbox" size={20} />{waiting > 0 && <span className="badge">{waiting}</span>}</span>Inbox
+      </Link>
+    </nav>
+  );
+}

@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate } from "../router.jsx";
-import { countryOf, directionsUrl, formatKm, km, mapsAppFor, noteRecentDestination, onOurMap, openState, readPlan, routeUrl, suggestOrder, todayHours, writePlan } from "../util.js";
+import { countryOf, directionsUrl, formatKm, km, mapsAppFor, noteRecentDestination, onOurMap, openState, routeUrl, suggestOrder, todayHours } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import MapView from "../components/MapView.jsx";
+import Tabs from "../components/Tabs.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
 import PlaceView from "./PlaceView.jsx";
+
+const MAP_NAMES = { google: "Google Maps", amap: "Amap", apple: "Apple Maps" };
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export default function Destination({ id, wide, selectedId }) {
   const app = useApp();
@@ -13,13 +17,14 @@ export default function Destination({ id, wide, selectedId }) {
   const [tab, setTab] = useState("todo");
   const [me, setMe] = useState(null);
   const [locating, setLocating] = useState(false);
-  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "merge" | "start"
-  // A suggested order for today: { ids, start: "me" | place id, here? }. Kept on this device until tomorrow.
-  const [plan, setPlanState] = useState(() => readPlan(app.user?.id, id));
-  const setPlan = useCallback((next) => { setPlanState(next); writePlan(app.user?.id, id, next); }, [app.user?.id, id]);
+  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "merge" | "start" | "delete"
+  const [picked, setPicked] = useState(null); // null, or the ids ticked while selecting
+  const picking = picked !== null;
+  const hold = useRef({ timer: null, fired: false, touch: false });
 
   const all = useMemo(() => app.data.places.filter((p) => p.destination_id === id), [app.data.places, id]);
   const country = dest ? countryOf(dest, all) : "";
+  const plan = dest?.route || null; // { ids, start: "me" | place id, here }
 
   useEffect(() => { noteRecentDestination(app.user?.id, id); }, [app.user?.id, id]);
   const selected = all.find((p) => p.id === selectedId);
@@ -36,30 +41,40 @@ export default function Destination({ id, wide, selectedId }) {
     let todo = withDistance.filter((p) => !p.visited).sort(order);
     let stops = [], total = 0;
     if (plan) {
-      // Stops still to visit, in the suggested order. Anything saved since then follows them.
+      // Stops still to visit, in the saved order. A stop drops off once it is visited.
       const place = (pid) => todo.find((p) => p.id === pid && p.located);
-      stops = plan.ids.map(place).filter(Boolean);
       let at = plan.start === "me" ? plan.here : null;
-      stops = stops.map((p) => {
+      stops = plan.ids.map(place).filter(Boolean).map((p) => {
         const leg = at ? km(at, drawn(p)) : null;
         at = drawn(p);
         total += leg || 0;
-        return { ...p, leg };
+        return { ...p, leg, stop: true };
       });
       todo = [...stops, ...todo.filter((p) => !stops.some((s) => s.id === p.id))];
     }
+    let n = 0;
     return {
-      todo: todo.map((p, i) => ({ ...p, num: i + 1 })),
-      visited: withDistance.filter((p) => p.visited).sort(order),
+      todo: todo.map((p) => ({ ...p, num: !stops.length || p.stop ? ++n : null })),
+      // Favorites first, so the places worth going back to are the first thing seen.
+      visited: withDistance.filter((p) => p.visited).sort((a, b) => b.favorite - a.favorite || order(a, b)),
       stops, total,
     };
   }, [all, me, drawn, plan]);
   const planned = stops.length > 0;
+  const shown = tab === "todo" ? todo : visited;
 
-  const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located).map(drawn), [todo, visited, drawn]);
-  const route = useMemo(() => (planned ? [...(plan.start === "me" && plan.here ? [plan.here] : []), ...stops.map(drawn)] : null), [planned, plan, stops, drawn]);
+  const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located).map((p) => ({
+    ...drawn(p),
+    look: picking ? (picked.includes(p.id) ? "picked" : "dot")
+      : p.visited ? (p.favorite ? "fav" : "visited")
+      : planned && !p.stop ? "dot" : "",
+  })), [todo, visited, drawn, picking, picked, planned]);
+  const route = useMemo(() => (planned && !picking ? [...(plan.start === "me" && plan.here ? [plan.here] : []), ...stops.map(drawn)] : null), [planned, picking, plan, stops, drawn]);
   const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
-  const onSelect = useCallback((pid) => navigate(`/p/${pid}`, { replace: location.pathname.startsWith("/p/") }), []);
+
+  const toggle = useCallback((pid) => setPicked((now) => (now.includes(pid) ? now.filter((x) => x !== pid) : [...now, pid])), []);
+  const open = useCallback((pid) => navigate(`/p/${pid}`, { replace: location.pathname.startsWith("/p/") }), []);
+  const onSelect = picking ? toggle : open;
 
   const locate = () => {
     if (me) return setMe(null);
@@ -78,34 +93,71 @@ export default function Destination({ id, wide, selectedId }) {
     );
   };
 
-  const canOrder = all.filter((p) => !p.visited && p.located);
-  const orderFrom = (start, here) => {
-    const points = canOrder.filter((p) => p.id !== start).map((p) => ({ id: p.id, ...drawn(p) }));
-    const first = start === "me" ? here : drawn(canOrder.find((p) => p.id === start));
-    const ids = suggestOrder(points.map(({ id, lat, lng }) => ({ id, lat, lng })), first);
-    setPlan({ ids: start === "me" ? ids : [start, ...ids], start, here: start === "me" ? here : null });
-    setTab("todo");
+  // ── selecting ──
+  const startPicking = (first) => { setMenu(null); setPicked(first ? [first] : []); };
+  const stopPicking = () => setPicked(null);
+  const changeTab = (next) => { setTab(next); stopPicking(); };
+  const chosen = picking ? shown.filter((p) => picked.includes(p.id)) : [];
+  const routable = chosen.filter((p) => p.located);
+  // Holding a row starts selecting with that row ticked. The tap that follows the hold must not open the place.
+  const press = (pid) => (e) => {
+    if (picking || (e.pointerType === "mouse" && e.button !== 0)) return;
+    hold.current = { fired: false, touch: e.pointerType !== "mouse", timer: setTimeout(() => { hold.current.fired = true; startPicking(pid); }, 550) };
   };
-  const startFromHere = () => {
+  const release = () => clearTimeout(hold.current.timer);
+
+  const markVisited = async (p) => {
+    await app.setVisited(p.id, true);
+    app.notify("Visited", { label: "Undo", run: () => app.setVisited(p.id, false) },
+      { icon: "star", label: "Favorite", run: () => { app.setFavorite(p.id, true); app.notify("Favorite"); } });
+  };
+  const bulk = async (action) => {
+    const ids = chosen.map((p) => p.id);
+    stopPicking();
     setMenu(null);
+    const res = await app.bulkPlaces(ids, action);
+    if (!res) return;
+    if (action === "delete") {
+      app.notify(`${count(res.changed, "place", "places")} deleted`);
+      if (ids.length === all.length) navigate("/", { replace: true }); // the destination went with its last place
+    } else {
+      app.notify(action === "visited" ? `${res.changed} visited` : `${res.changed} to visit`,
+        { label: "Undo", run: () => app.bulkPlaces(ids, action === "visited" ? "unvisited" : "visited") });
+    }
+  };
+
+  // ── the route ──
+  const routeFrom = async (start, here) => {
+    const first = start === "me" ? here : drawn(routable.find((p) => p.id === start));
+    const points = routable.filter((p) => p.id !== start).map((p) => { const at = drawn(p); return { id: p.id, lat: at.lat, lng: at.lng }; });
+    const ids = suggestOrder(points, first);
+    setMenu(null);
+    stopPicking();
+    setTab("todo");
+    await app.saveRoute(id, start === "me" ? { ids, here } : { ids: [start, ...ids], start });
+  };
+  const routeFromHere = () => {
     if (!navigator.geolocation) return app.notify("This device cannot share its location. Pick a place to start from.");
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
         const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        const nearest = Math.min(...canOrder.map((p) => km(here, drawn(p))));
-        if (nearest > 300) return app.notify(`You are not near ${dest.name}. Pick a place to start from, such as your hotel.`);
+        if (Math.min(...routable.map((p) => km(here, drawn(p)))) > 300) return app.notify(`You are not near ${dest.name}. Pick a place to start from.`);
         setMe(here);
-        orderFrom("me", here);
+        routeFrom("me", here);
       },
       () => { setLocating(false); app.notify("Location is off or was not allowed. Pick a place to start from."); },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
+  const removeRoute = async () => {
+    const old = plan;
+    await app.removeRoute(id);
+    app.notify("Removed", { label: "Undo", run: () => app.saveRoute(id, old.start === "me" ? { ids: old.ids, here: old.here } : { ids: old.ids, start: old.start }) });
+  };
   // Google Maps takes a whole route in one link. Other map apps take one destination, so they get the next stop.
   const mapsApp = mapsAppFor({ destChoice: dest?.maps_app, usual: app.user?.prefs?.maps_app, country });
-  const MAP_NAMES = { google: "Google Maps", amap: "Amap", apple: "Apple Maps" };
 
   if (!dest) {
     return (
@@ -114,7 +166,84 @@ export default function Destination({ id, wide, selectedId }) {
     );
   }
 
-  const shown = tab === "todo" ? todo : visited;
+  const row = (p) => {
+    const state = openState(p);
+    const on = picking && picked.includes(p.id);
+    const lead = picking
+      ? <span className={`box${on ? " on" : ""}`} aria-hidden="true">{on && <Icon name="check" size={15} />}</span>
+      : p.visited ? <span className="num visited"><Icon name="check" size={13} /></span>
+      : p.num == null ? <span className="num off" aria-hidden="true" />
+      : <button className="num" onClick={() => markVisited(p)} aria-label={`Mark ${p.name} visited`}>{p.num}</button>;
+    const text = (
+      <>
+        <span className="t">
+          <b>{p.name}</b>
+          <span className="sub">{[p.place_type, p.district].filter(Boolean).join(" · ") || (p.located ? "" : "No map position")}</span>
+          {p.note && <q>{p.note}</q>}
+        </span>
+        {!p.visited && (
+          <span className="d">
+            {p.stop
+              ? (p.leg != null ? <span>{formatKm(p.leg, app.units)}{p.num === 1 ? " from you" : ""}</span> : p.num === 1 ? <span>Start</span> : null)
+              : p.dist != null && <span>{formatKm(p.dist, app.units)}</span>}
+            {p.stop && /^closed$/i.test(todayHours(p).trim())
+              ? <em className="shut">Closed today</em>
+              : state && <em className={state.open ? "open" : ""}>{state.label}</em>}
+          </span>
+        )}
+      </>
+    );
+    return (
+      <li key={p.id}>
+        <div className={`place-row${p.id === selectedId ? " on" : ""}${on ? " picked" : ""}`}
+          onPointerDown={press(p.id)} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
+          onContextMenu={(e) => { if (hold.current.touch) e.preventDefault(); }}>
+          {picking ? (
+            <button className="main" role="checkbox" aria-checked={on} onClick={() => toggle(p.id)}>{lead}{text}</button>
+          ) : (
+            <>
+              {lead}
+              <Link to={`/p/${p.id}`} className="main" draggable={false}
+                onClick={(e) => {
+                  if (hold.current.fired) { hold.current.fired = false; return e.preventDefault(); }
+                  if (wide && location.pathname.startsWith("/p/")) { e.preventDefault(); open(p.id); }
+                }}>{text}</Link>
+              {p.visited && (
+                <button className={`star${p.favorite ? " on" : ""}`} aria-pressed={p.favorite} aria-label={`Favorite: ${p.name}`}
+                  onClick={() => app.setFavorite(p.id, !p.favorite)}><Icon name={p.favorite ? "starFill" : "star"} size={22} /></button>
+              )}
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
+  // Headings appear only when a list really has two kinds of rows in it.
+  const groups = tab === "todo"
+    ? (planned && todo.length > stops.length ? [["", todo.filter((p) => p.stop)], ["Others", todo.filter((p) => !p.stop)]] : [["", todo]])
+    : (visited.some((p) => p.favorite) ? [["Favorites", visited.filter((p) => p.favorite)], ["Others", visited.filter((p) => !p.favorite)]] : [["", visited]]);
+
+  const bar = picking ? (
+    <div className="dest-bar acts" role="toolbar" aria-label="Selected places">
+      {tab === "todo" ? (
+        <>
+          <button disabled={routable.length < 2} onClick={() => setMenu("start")}><Icon name="route" size={22} />Route</button>
+          <button disabled={!chosen.length} onClick={() => bulk("visited")}><Icon name="check" size={22} />Visited</button>
+        </>
+      ) : (
+        <button disabled={!chosen.length} onClick={() => bulk("unvisited")}><Icon name="refresh" size={22} />To visit</button>
+      )}
+      <button className="danger" disabled={!chosen.length} onClick={() => setMenu("delete")}><Icon name="trash" size={22} />Delete</button>
+    </div>
+  ) : planned && tab === "todo" ? (
+    <div className="dest-bar route" role="toolbar" aria-label="Route">
+      {mapsApp === "google"
+        ? <a className="btn add" href={routeUrl(plan.start === "me" ? stops : stops.slice(1), plan.start === "me" ? null : stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Google Maps</a>
+        : <a className="btn add" href={directionsUrl(mapsApp, stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> {MAP_NAMES[mapsApp]}</a>}
+      <button className="btn ghost" onClick={removeRoute}>Remove</button>
+    </div>
+  ) : !wide ? <Tabs path={`/d/${id}`} /> : null;
+
   return (
     <div className={`dest-page${selected && wide ? " has-panel" : ""}`}>
       <div className="dest-map">
@@ -133,77 +262,63 @@ export default function Destination({ id, wide, selectedId }) {
           <div>
             {country && country !== dest.name && <span className="over">{country}</span>}
             <h1>{dest.name}</h1>
-            <p>{planned
-              ? `${stops.length} ${stops.length === 1 ? "stop" : "stops"} · ${formatKm(total, app.units)} in this order`
-              : `${all.length} ${all.length === 1 ? "place" : "places"} · ${me ? "nearest first" : "newest first"}`}</p>
+            <p aria-live="polite">{picking
+              ? `${chosen.length} selected`
+              : planned && tab === "todo"
+                ? `Route · ${count(stops.length, "stop", "stops")} · ${formatKm(total, app.units)}`
+                : `${count(all.length, "place", "places")} · ${me ? "nearest first" : "newest first"}`}</p>
           </div>
-          <button className="icon-btn" onClick={() => setMenu("menu")} aria-label={`Options for ${dest.name}`}><Icon name="more" /></button>
+          {picking ? (
+            <>
+              <button className="text-btn" onClick={() => setPicked(shown.map((p) => p.id))}>Select all</button>
+              <button className="btn small" onClick={stopPicking}>Cancel</button>
+            </>
+          ) : (
+            <>
+              {shown.length > 0 && <button className="btn small ghost select-btn" onClick={() => startPicking()}>Select</button>}
+              <button className="icon-btn" onClick={() => setMenu("menu")} aria-label={`Options for ${dest.name}`}><Icon name="more" /></button>
+            </>
+          )}
         </header>
         <div className="seg" role="tablist" aria-label="Show">
-          <button role="tab" aria-selected={tab === "todo"} className={tab === "todo" ? "on" : ""} onClick={() => setTab("todo")}>To visit · {todo.length}</button>
-          <button role="tab" aria-selected={tab === "visited"} className={tab === "visited" ? "on" : ""} onClick={() => setTab("visited")}>Visited · {visited.length}</button>
+          <button role="tab" aria-selected={tab === "todo"} className={tab === "todo" ? "on" : ""} onClick={() => changeTab("todo")}>To visit · {todo.length}</button>
+          <button role="tab" aria-selected={tab === "visited"} className={tab === "visited" ? "on" : ""} onClick={() => changeTab("visited")}>Visited · {visited.length}</button>
         </div>
-        {tab === "todo" && !planned && canOrder.length > 1 && (
-          <button className="btn ghost block order-btn" onClick={() => setMenu("start")}><Icon name="route" size={18} /> Suggest an order</button>
-        )}
         {shown.length === 0 ? (
           <p className="list-empty">{tab === "todo" ? "You have visited everything here." : "Nothing ticked off yet."}</p>
-        ) : (
-          <ol className="place-list">
-            {shown.map((p) => {
-              const open = openState(p);
-              return (
-                <li key={p.id}>
-                  <Link to={`/p/${p.id}`} className={`place-row${p.id === selectedId ? " on" : ""}`}
-                    onClick={(e) => { if (wide && location.pathname.startsWith("/p/")) { e.preventDefault(); onSelect(p.id); } }}>
-                    <span className={`num${p.visited ? " visited" : ""}`}>{p.visited ? <Icon name="check" size={13} /> : p.num}</span>
-                    <span className="t">
-                      <b>{p.name}</b>
-                      <span className="sub">{[p.place_type, p.district].filter(Boolean).join(" · ") || (p.located ? "" : "No map position")}</span>
-                      {p.note && <q>{p.note}</q>}
-                    </span>
-                    <span className="d">
-                      {planned && !p.visited
-                        ? (p.leg != null ? <span>{formatKm(p.leg, app.units)}{p.num === 1 ? " from you" : ""}</span> : p.num === 1 && p.id === plan.start ? <span>Start</span> : null)
-                        : p.dist != null && <span>{formatKm(p.dist, app.units)}</span>}
-                      {planned && !p.visited && /^closed$/i.test(todayHours(p).trim())
-                        ? <em className="shut">Closed today</em>
-                        : open && !p.visited && <em className={open.open ? "open" : ""}>{open.label}</em>}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        {tab === "todo" && planned && (
-          <div className="plan-bar">
-            {mapsApp === "google"
-              ? <a className="btn add block" href={routeUrl(plan.start === "me" ? stops : stops.slice(1), plan.start === "me" ? null : stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Open the route in Google Maps</a>
-              : <a className="btn add block" href={directionsUrl(mapsApp, stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Open the next stop in {MAP_NAMES[mapsApp]}</a>}
-            {mapsApp === "google" && stops.length > (plan.start === "me" ? 10 : 11) && <p className="hint">Google Maps takes ten stops at a time, so this opens the first ten.</p>}
-            <button className="text-btn" onClick={() => setPlan(null)}>Back to newest first</button>
+        ) : groups.map(([title, rows]) => rows.length > 0 && (
+          <div key={title || "main"}>
+            {title && <h2 className="list-head">{title} · {rows.length}</h2>}
+            <ol className="place-list">{rows.map(row)}</ol>
           </div>
-        )}
+        ))}
+        {wide && bar}
       </section>
+      {!wide && bar}
 
       {menu === "menu" && (
         <Sheet title={dest.name} onClose={() => setMenu(null)}>
-          <Option icon="note" label="Edit name, country or reach" hint={`${country || "No country yet"} · covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
+          {all.length > 0 && <Option icon="check" label="Select" hint="Route, mark visited or delete several places" onClick={() => startPicking()} />}
+          <Option icon="note" label="Edit" hint={`${country || "No country yet"} · covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
           {app.data.destinations.length > 1 && (
-            <Option icon="move" label="Merge into another destination" hint="Moves every place here, then removes this one" onClick={() => setMenu("merge")} />
+            <Option icon="move" label="Merge" hint="Moves every place here into another destination" onClick={() => setMenu("merge")} />
           )}
-          <Option icon="download" label="Download for Google My Maps" hint="A KML file with every pin" href={`/api/destinations/${id}/kml`} onClick={() => setMenu(null)} />
+          <Option icon="download" label="Download" hint="A file with every pin, for Google My Maps" href={`/api/destinations/${id}/kml`} onClick={() => setMenu(null)} />
         </Sheet>
       )}
       {menu === "start" && (
         <Sheet title="Start from" onClose={() => setMenu(null)}>
-          <p className="sheet-note">Places puts your {canOrder.length} stops into the shortest order from this point. Pick a saved place, such as your hotel, to plan ahead.</p>
-          <Option icon="locate" label="Where I am now" hint="Uses your location once" onClick={startFromHere} />
-          {canOrder.map((p) => (
-            <Option key={p.id} icon="pin" label={p.name} hint={[p.place_type, p.district].filter(Boolean).join(" · ") || "Start here"}
-              onClick={() => { setMenu(null); orderFrom(p.id); }} />
-          ))}
+          <Option icon="locate" label="My location" onClick={routeFromHere} />
+          {routable.map((p) => <Option key={p.id} icon="pin" label={p.name} onClick={() => routeFrom(p.id)} />)}
+        </Sheet>
+      )}
+      {menu === "delete" && (
+        <Sheet title={`Delete ${count(chosen.length, "place", "places")}?`} onClose={() => setMenu(null)}>
+          <p className="sheet-note">{chosen.length <= 3 ? chosen.map((p) => p.name).join(", ") : `${chosen.length} places in ${dest.name}`}. Your notes on them go too. This cannot be undone.</p>
+          <div className="sheet-actions">
+            <button className="btn ghost" onClick={() => setMenu(null)}>Keep</button>
+            <button className="btn danger" onClick={() => bulk("delete")}>Delete</button>
+          </div>
         </Sheet>
       )}
       {menu === "rename" && <Rename dest={dest} detected={countryOf({ ...dest, country: "" }, all)} onClose={() => setMenu(null)} />}
