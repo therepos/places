@@ -144,9 +144,9 @@ export default function Settings() {
             <Segmented label="Distances" value={prefs.units} onChange={(units) => save({ units })} options={[["km", "km"], ["mi", "miles"]]} />
           </div>
           <div className="pref">
-            <span><b>Directions open in</b><small>You can still choose per destination</small></span>
+            <span><b>Directions open in</b><small>Automatic uses Amap in mainland China and Google Maps elsewhere. You can still choose per destination.</small></span>
             <select aria-label="Directions open in" value={prefs.maps_app} onChange={(e) => save({ maps_app: e.target.value })}>
-              <option value="">Ask each time</option><option value="google">Google Maps</option><option value="amap">Amap 高德地图</option><option value="apple">Apple Maps</option>
+              <option value="">Automatic</option><option value="google">Google Maps</option><option value="amap">Amap 高德地图</option><option value="apple">Apple Maps</option>
             </select>
           </div>
           <div className="pref">

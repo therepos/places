@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../store.jsx";
 import { goBack, navigate } from "../router.jsx";
-import { directionsUrl, openState, safeUrl, shortDate, sourceName, todayHours } from "../util.js";
+import { directionsUrl, openState, safeUrl, shortDate, sourceName, todayHours, countryOf, mapsAppFor } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import Photo from "../components/Photo.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
@@ -19,8 +19,10 @@ export default function PlaceView({ place, panel = false, onClose }) {
   const open = openState(place);
   const today = todayHours(place);
   const copyText = place.local_address || place.address || place.name;
-  // The map app chosen for this destination, else the person's usual one.
-  const mapsApp = dest?.maps_app || app.user?.prefs?.maps_app || "";
+  // The map app chosen for this destination, else the person's usual one, else whichever works in this country.
+  const country = place.country || (dest ? countryOf(dest, app.data.places) : "");
+  const mapsApp = mapsAppFor({ destChoice: dest?.maps_app, usual: app.user?.prefs?.maps_app, country });
+  const automatic = !dest?.maps_app && !app.user?.prefs?.maps_app;
   const sourceUrl = safeUrl(place.source_url);
   const website = safeUrl(place.website);
   const mapsUrl = safeUrl(place.google_maps_url);
@@ -83,11 +85,7 @@ export default function PlaceView({ place, panel = false, onClose }) {
         )}
 
         <div className="actions">
-          {mapsApp ? (
-            <a className="btn" href={directionsUrl(mapsApp, place)} target="_blank" rel="noopener noreferrer"><Icon name="nav" /> Directions</a>
-          ) : (
-            <button className="btn" onClick={() => setSheet("maps")}><Icon name="nav" /> Directions</button>
-          )}
+          <a className="btn" href={directionsUrl(mapsApp, place)} target="_blank" rel="noopener noreferrer"><Icon name="nav" /> Directions</a>
           <button className={`btn ghost${place.visited ? " done" : ""}`} aria-pressed={place.visited}
             onClick={() => app.setVisited(place.id, !place.visited)}>
             <Icon name="check" /> {place.visited ? "Visited" : "Mark visited"}
@@ -128,7 +126,7 @@ export default function PlaceView({ place, panel = false, onClose }) {
         <Sheet title={place.name} onClose={() => setSheet(null)}>
           <Option icon="note" label="Edit name, note or link" onClick={() => setSheet("edit")} />
           {app.data.destinations.length > 1 && <Option icon="move" label="Move to another destination" onClick={() => setSheet("move")} />}
-          <Option icon="nav" label="Choose map app" hint={mapsApp ? `Now: ${MAP_APPS.find((a) => a.key === mapsApp)?.label}` : undefined} onClick={() => setSheet("maps")} />
+          <Option icon="nav" label="Choose map app" hint={`Now: ${MAP_APPS.find((a) => a.key === mapsApp)?.label}${automatic ? ", chosen for this country" : ""}`} onClick={() => setSheet("maps")} />
           {place.has_google && app.meta.google && (
             <Option icon="refresh" label="Refresh hours and photos" hint="Keeps your name and note" onClick={async () => {
               setSheet(null);
@@ -143,10 +141,13 @@ export default function PlaceView({ place, panel = false, onClose }) {
         <Sheet title="Open directions in" onClose={() => setSheet(null)}>
           {MAP_APPS.map((a) => (
             <Option key={a.key} href={directionsUrl(a.key, place)} onClick={() => chooseApp(a.key)} label={a.label}
-              hint={dest?.maps_app === a.key ? "Used for this destination" : a.hint}
+              hint={dest?.maps_app === a.key ? "Used for this destination" : automatic && mapsApp === a.key ? "Used now, chosen for this country" : a.hint}
               icon={<span className={`app-mark ${a.key}`}>{a.mark}</span>} />
           ))}
           <Option icon="copy" label={place.local_address ? "Copy local address" : "Copy address"} hint="Paste into any app, or show a driver" onClick={() => { setSheet(null); copy(); }} />
+          {dest?.maps_app && (
+            <Option icon="refresh" label="Decide for me" hint="Amap in mainland China, Google Maps everywhere else" onClick={() => chooseApp("")} />
+          )}
           <p className="sheet-note">Your choice is remembered for {dest?.name || "this destination"}.</p>
         </Sheet>
       )}

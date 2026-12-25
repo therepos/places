@@ -212,3 +212,15 @@ export function noteRecentDestination(userId, destId) {
     if (userId && destId) localStorage.setItem(recentKey(userId), String(destId));
   } catch { /* storage is unavailable: the row simply does not show */ }
 }
+
+const MAINLAND_CHINA = ["china", "mainland china", "people's republic of china", "prc", "中国", "中国大陆"];
+/** Google Maps is blocked or badly out of date in mainland China. Hong Kong, Macao and Taiwan are separate and fine. */
+export function inMainlandChina(country) {
+  return MAINLAND_CHINA.includes((country || "").trim().toLowerCase());
+}
+
+/** Which map app Directions opens: the choice made for this destination, else the person's usual app,
+ *  else Amap in mainland China and Google Maps everywhere else. */
+export function mapsAppFor({ destChoice, usual, country }) {
+  return destChoice || usual || (inMainlandChina(country) ? "amap" : "google");
+}
