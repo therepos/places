@@ -20,6 +20,46 @@ Self-hosted. One Docker container, one SQLite file.
 
 ![Dark theme, which follows the device setting](docs/screens-dark.jpg)
 
+## Guide
+
+For people using Places. Running your own server starts at [Run it](#run-it).
+
+### Install it
+
+- **Android.** Open your Places address in Chrome or Samsung Internet. Choose "Install app" or "Add to Home screen" from the browser menu. Other browsers can show the site but cannot add Places to the share sheet.
+- **iPad and iPhone.** Open it in Safari, tap Share, then "Add to Home Screen".
+- **Laptop.** Use it in the browser. Chrome and Edge also offer "Install" in the address bar.
+
+### Save from other apps
+
+- **Android.** Once installed, Places appears when you tap Share in Instagram, TikTok, Google Maps, your gallery and other apps. One tap puts the post in your inbox. Shares are kept on the phone if you are offline and sent later.
+- **iPad and iPhone.** Safari cannot add a web app to the share sheet. Copy the link, open Places, tap Add, then Paste.
+- **Laptop.** Paste a link into the box at the top of the page.
+
+A Google Maps link is filed as a place straight away. Any other link, image or text waits in the inbox until you turn it into a place.
+
+### Get a Google key
+
+Without a key you can still save places from Google Maps links or by name. With your own key, typing a name finds the place with its hours, photos and local-language address.
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project. Google asks for a billing account.
+2. Under APIs and Services, enable **Places API (New)**.
+3. Under Credentials, create an API key. Restrict it to Places API (New) only.
+4. Under Billing, set a budget alert. Personal use normally stays inside Google's free monthly allowance.
+5. In Places, open Settings and paste the key under Google lookup.
+
+Your key is tested once, stored encrypted, and never shown again, not to you and not to the admin in the app. Whoever runs the server could still read it from the machine, which is why step 3 matters.
+
+A search costs one basic Text Search call. Saving a place costs up to two Place Details calls. Nothing is fetched while you browse.
+
+### Directions
+
+Directions open in Amap for places in mainland China and in Google Maps everywhere else. To use another app for one destination, open a place there, tap the three dots, then "Choose map app". To use one app everywhere, set it in Settings.
+
+### Backup
+
+Settings has "Download a backup" and "Restore from a backup". Restoring adds places you do not have yet and overwrites nothing. Screenshots in the inbox are not part of a backup.
+
 Screens above use sample data.
 
 ## Run it
@@ -76,7 +116,7 @@ Installing the app on a phone, receiving shares from other apps and offline use 
 
 ### Google lookup (optional, one key per person)
 
-Each person adds their own Google key in Settings, so each pays for their own lookups. The key is tested once, stored encrypted and never shown again. A key set on the server with `GOOGLE_PLACES_API_KEY` serves the admin only.
+Each person adds their own Google key in Settings, so each pays for their own lookups. See [Get a Google key](#get-a-google-key). A key set on the server with `GOOGLE_PLACES_API_KEY` serves the admin only.
 
 Without a key you can still save places:
 
@@ -84,13 +124,7 @@ Without a key you can still save places:
 - A link shared from the Google Maps phone app carries no position. It saves under the right destination without a map pin, and Directions opens the original link.
 - Anything else saves by name, with no map position.
 
-With a key, typing a name finds the place with its hours, photos and local-language address.
-
-1. In [Google Cloud Console](https://console.cloud.google.com/), enable **Places API (New)**.
-2. Create an API key and restrict it to that one API.
-3. Paste it into Settings, under Google lookup.
-
-The key stays on the server. It is sent to Google in a request header only, never placed in a URL and never sent to the browser. Photos are streamed through the server. A search costs one basic Text Search call; saving a place costs up to two Place Details calls. Nothing is fetched while you browse.
+A key stays on the server. It is sent to Google in a request header only, never placed in a URL and never sent to the browser. Photos are streamed through the server.
 
 ### Settings
 
@@ -105,14 +139,6 @@ Every setting is listed in `.env.example`. Copy it to `.env` next to `docker-com
 | `COOKIE_SECURE` | auto | `1` forces the Secure flag on the session cookie |
 | `MAP_TILE_URL` | OpenStreetMap | Map tile URL template |
 | `DB_PATH` | `/data/places.db` | Database file. Uploaded images go in `uploads/` beside it |
-
-## Saving from other apps
-
-- **Android.** Open the site in Chrome or Samsung Internet and choose "Install app". Places then appears in the share sheet of Instagram, TikTok, Google Maps, your gallery and others. Shares are queued on the phone if you are offline.
-- **iPad.** Safari cannot register a web app as a share target. Copy the link, open Places, tap Add, then Paste.
-- **Laptop.** Paste a link into the box at the top.
-
-A Google Maps link resolves straight to the place (see "Google lookup" for what a phone link gives without a key). Any other link, image or text waits in the inbox.
 
 ## Upgrading from the previous version
 

@@ -283,6 +283,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .facts details ul { margin-top: 8px; color: var(--mid); font-size: 14px; display: grid; gap: 3px; }
 .facts .open { color: var(--ok); font-weight: 500; } .facts .closed { color: var(--soft); font-weight: 500; }
 .google { font-size: 13px; color: var(--soft); padding-top: 14px; }
+.hint a { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
 .google a { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
 .app-mark { width: 34px; height: 34px; border-radius: 9px; color: #fff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; background: #555; }
 .app-mark.google { background: #1a73e8; } .app-mark.amap { background: #0a8f63; }
@@ -384,9 +385,6 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .auth-card .text-btn { justify-self: center; }
 .auth-card .notice { margin: 0; }
 .form-hint { margin: -4px 0 0; }
-details.guide { margin-top: 10px; font-size: 14px; color: var(--mid); }
-details.guide summary { cursor: pointer; color: var(--ink); font-weight: 500; }
-details.guide ol { margin: 8px 0 0 18px; list-style: decimal; display: grid; gap: 5px; }
 
 @media (pointer: coarse) {
   .pill { padding: 9px 16px; }
