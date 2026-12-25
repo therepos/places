@@ -185,13 +185,19 @@ export function searchSaved(text, destinations, places) {
   return {
     destinations: destinations.filter((d) => has(d.name, d.country))
       .sort((a, b) => starts(a.name) - starts(b.name) || a.name.localeCompare(b.name)),
-    places: places.filter((p) => has(p.name, p.local_name, p.note, p.address, p.district, p.city))
+    places: places.filter((p) => has(p.name, p.local_name, p.place_type, p.note, p.address, p.district, p.city))
       .sort((a, b) => starts(a.name) - starts(b.name) || a.name.localeCompare(b.name))
       .slice(0, 40).map((p) => ({ ...p, destination_name: names[p.destination_id] || "" })),
   };
 }
 
 /** Split a name around the first match, so the match can be highlighted. */
+/** Whether a saved place matches what was typed: its name, kind, area, address or your notes. */
+export function placeMatches(p, text) {
+  const q = text.trim().toLowerCase();
+  return !q || [p.name, p.local_name, p.place_type, p.district, p.city, p.address, p.note].some((f) => (f || "").toLowerCase().includes(q));
+}
+
 export function matchParts(name, text) {
   const q = text.trim();
   const at = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;

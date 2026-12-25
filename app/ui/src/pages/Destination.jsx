@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
-import { Link, goBack, navigate } from "../router.jsx";
-import { countryOf, directionsUrl, formatKm, km, mapsAppFor, noteRecentDestination, onOurMap, openState, routeUrl, suggestOrder, todayHours } from "../util.js";
+import { Link, goBack, navigate, useBackCloses } from "../router.jsx";
+import { countryOf, directionsUrl, formatKm, km, mapsAppFor, matchParts, noteRecentDestination, onOurMap, openState, placeMatches, routeUrl, suggestOrder, todayHours } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import MapView from "../components/MapView.jsx";
 import Tabs from "../components/Tabs.jsx";
@@ -10,6 +10,8 @@ import PlaceView from "./PlaceView.jsx";
 
 const MAP_NAMES = { google: "Google Maps", amap: "Amap", apple: "Apple Maps" };
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+/** Past this many places, a search field is quicker than scrolling. */
+const LONG_LIST = 12;
 
 export default function Destination({ id, wide, selectedId }) {
   const app = useApp();
@@ -20,6 +22,9 @@ export default function Destination({ id, wide, selectedId }) {
   const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "start" | "move" | "delete"
   const [picked, setPicked] = useState(null); // null, or the ids ticked while selecting
   const picking = picked !== null;
+  const [text, setText] = useState(""); // what is typed in the search field
+  const asked = text.trim();
+  useBackCloses(picking, () => setPicked(null));
   const hold = useRef({ timer: null, fired: false, touch: false });
 
   const all = useMemo(() => app.data.places.filter((p) => p.destination_id === id), [app.data.places, id]);
@@ -63,14 +68,24 @@ export default function Destination({ id, wide, selectedId }) {
   }, [all, me, drawn, plan]);
   const planned = stops.length > 0;
   const shown = tab === "todo" ? todo : visited;
+  // Searching narrows the list and the map. The numbers run over what is left, unless a route has given them out.
+  const hits = useMemo(() => {
+    if (!asked) return null;
+    let n = 0;
+    return shown.filter((p) => placeMatches(p, asked)).map((p) => (p.visited || planned ? p : { ...p, num: ++n }));
+  }, [asked, shown, planned]);
+  const listed = hits || shown;
+  const numbered = useMemo(() => new Map((hits || []).map((p) => [p.id, p.num])), [hits]);
 
   const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located).map((p) => ({
     ...drawn(p),
+    num: numbered.has(p.id) ? numbered.get(p.id) : p.num,
     look: picking ? (picked.includes(p.id) ? "picked" : "dot")
+      : hits && !numbered.has(p.id) ? "dot"
       : p.visited ? (p.favorite ? "fav" : "visited")
       : planned && !p.stop ? "dot" : "",
   })).concat(planned && !picking && plan.start === "point" && plan.here ? [{ id: -1, name: plan.label, lat: plan.here.lat, lng: plan.here.lng, look: "start" }] : []),
-  [todo, visited, drawn, picking, picked, planned, plan]);
+  [todo, visited, drawn, picking, picked, planned, plan, hits, numbered]);
   const route = useMemo(() => (planned && !picking ? [...(fromPoint ? [fromPoint] : []), ...stops.map(drawn)] : null), [planned, picking, fromPoint, stops, drawn]);
   const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
 
@@ -175,6 +190,11 @@ export default function Destination({ id, wide, selectedId }) {
     );
   }
 
+  // What was typed, picked out in a row.
+  const marked = (words) => {
+    const [before, hit, after] = asked ? matchParts(words, asked) : [words, "", ""];
+    return hit ? <>{before}<mark>{hit}</mark>{after}</> : words;
+  };
   const row = (p) => {
     const state = openState(p);
     const on = picking && picked.includes(p.id);
@@ -186,9 +206,9 @@ export default function Destination({ id, wide, selectedId }) {
     const text = (
       <>
         <span className="t">
-          <b>{p.name}</b>
-          <span className="sub">{[p.place_type, p.district].filter(Boolean).join(" · ") || (p.located ? "" : "No map position")}</span>
-          {p.note && <q>{p.note}</q>}
+          <b>{marked(p.name)}</b>
+          <span className="sub">{marked([p.place_type, p.district].filter(Boolean).join(" · ") || (p.located ? "" : "No map position"))}</span>
+          {p.note && <q>{marked(p.note)}</q>}
         </span>
         {!p.visited && (
           <span className="d">
@@ -231,8 +251,8 @@ export default function Destination({ id, wide, selectedId }) {
   };
   // Headings appear only when a list really has two kinds of rows in it.
   const groups = tab === "todo"
-    ? (planned && todo.length > stops.length ? [["", todo.filter((p) => p.stop)], ["Others", todo.filter((p) => !p.stop)]] : [["", todo]])
-    : (visited.some((p) => p.favorite) ? [["Favorites", visited.filter((p) => p.favorite)], ["Others", visited.filter((p) => !p.favorite)]] : [["", visited]]);
+    ? (planned && todo.length > stops.length ? [["", listed.filter((p) => p.stop)], ["Others", listed.filter((p) => !p.stop)]] : [["", listed]])
+    : (visited.some((p) => p.favorite) ? [["Favorites", listed.filter((p) => p.favorite)], ["Others", listed.filter((p) => !p.favorite)]] : [["", listed]]);
 
   const bar = picking ? (
     <div className="dest-bar acts" role="toolbar" aria-label="Selected places">
@@ -278,11 +298,12 @@ export default function Destination({ id, wide, selectedId }) {
               ? `${chosen.length} selected`
               : planned && tab === "todo"
                 ? `Route · ${count(stops.length, "stop", "stops")} · ${formatKm(total, app.units)}`
+                : hits ? `${hits.length} of ${count(shown.length, "place", "places")}`
                 : `${count(all.length, "place", "places")} · ${me ? "nearest first" : "newest first"}`}</p>
           </div>
           {picking ? (
             <>
-              <button className="text-btn" onClick={() => setPicked(shown.map((p) => p.id))}>Select all</button>
+              <button className="text-btn" onClick={() => setPicked((now) => [...new Set([...now, ...listed.map((p) => p.id)])])}>Select all</button>
               <button className="btn small" onClick={stopPicking}>Cancel</button>
             </>
           ) : (
@@ -295,8 +316,18 @@ export default function Destination({ id, wide, selectedId }) {
           <button role="tab" aria-selected={tab === "todo"} className={tab === "todo" ? "on" : ""} onClick={() => changeTab("todo")}>To visit · {todo.length}</button>
           <button role="tab" aria-selected={tab === "visited"} className={tab === "visited" ? "on" : ""} onClick={() => changeTab("visited")}>Visited · {visited.length}</button>
         </div>
+        {(all.length > LONG_LIST || text) && (
+          <label className={`home-search dest-search${text ? " on" : ""}`}>
+            <Icon name="search" size={18} />
+            <input type="search" value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="search"
+              aria-label={`Search ${dest.name}`} placeholder="Search" />
+            {text && <button type="button" className="icon-btn plain" onClick={() => setText("")} aria-label="Clear search"><Icon name="x" size={16} /></button>}
+          </label>
+        )}
         {shown.length === 0 ? (
           <p className="list-empty">{tab === "todo" ? "You have visited everything here." : "Nothing ticked off yet."}</p>
+        ) : listed.length === 0 ? (
+          <p className="list-empty" aria-live="polite">Nothing here matches “{asked}”.</p>
         ) : groups.map(([title, rows]) => rows.length > 0 && (
           <div key={title || "main"}>
             {title && <h2 className="list-head">{title} · {rows.length}</h2>}

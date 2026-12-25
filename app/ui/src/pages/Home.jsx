@@ -5,8 +5,9 @@ import { groupByCountry, matchParts, recentDestination, searchSaved, shortDate, 
 import { Link } from "../router.jsx";
 import Icon from "../components/Icon.jsx";
 
-/** Past this many destinations, scrolling stops being the quickest way in. */
+/** Past this many destinations, or places, scrolling stops being the quickest way in. */
 const LONG_LIST = 8;
+const MANY_PLACES = 24;
 const places = (n) => `${n} ${n === 1 ? "place" : "places"}`;
 
 function Row({ to, name, sub, count, parts }) {
@@ -41,9 +42,10 @@ export default function Home() {
   const groups = useMemo(() => groupByCountry(data.destinations, data.places), [data.destinations, data.places]);
   const found = useMemo(() => searchSaved(text, groups.flatMap((g) => g.destinations), data.places), [text, groups, data.places]);
   const waiting = data.inbox.length + pending;
-  const long = data.destinations.length > LONG_LIST;
+  const manyDestinations = data.destinations.length > LONG_LIST;
+  const long = manyDestinations || data.places.length > MANY_PLACES;
   const searching = long && text.trim().length > 0;
-  const recent = long ? groups.flatMap((g) => g.destinations).find((d) => d.id === recentDestination(user.id)) : null;
+  const recent = manyDestinations ? groups.flatMap((g) => g.destinations).find((d) => d.id === recentDestination(user.id)) : null;
   const headings = groups.length > 1;
 
   return (
@@ -82,7 +84,7 @@ export default function Home() {
               <p>Nothing you saved matches “{text.trim()}”.</p>
               <Link className="btn ghost" to={`/find?q=${encodeURIComponent(text.trim())}`}><Icon name="plus" /> Add it as a new place</Link>
             </div>
-          ) : <p className="hint">Searches the names, notes and addresses you have saved.</p>}
+          ) : <p className="hint">Searches the names, kinds, notes and addresses you have saved.</p>}
         </div>
       ) : (
         <>

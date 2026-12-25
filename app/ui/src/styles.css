@@ -170,6 +170,8 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .home-search input, .home-search input:focus { flex: 1; min-width: 0; border: 0; outline: 0; box-shadow: none; border-radius: 0; background: none; color: var(--ink); font: inherit; padding: 0; height: 100%; }
 .home-search input::-webkit-search-cancel-button { display: none; }
 .home-search .icon-btn.plain { border: 0; background: none; color: var(--mid); }
+.dest-search { height: 46px; margin: 12px 0 2px; }
+.place-row mark { background: color-mix(in srgb, var(--accent) 38%, transparent); color: inherit; border-radius: 3px; }
 .dest-groups { display: grid; gap: 16px; }
 .dest-group > .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 6px 8px; }
 .dest-group h2 { font-size: 12px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--mid); }
@@ -297,10 +299,11 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .local { font-size: 16px; color: var(--mid); margin-top: 3px; }
 .kind { font-size: 13.5px; color: var(--soft); margin-top: 4px; }
 .why { display: block; width: 100%; background: var(--surface); border-radius: var(--radius); padding: 13px 16px; margin: 16px 0; }
-.why .label { margin: 0 0 4px; }
-.why p { font-size: 16px; line-height: 1.5; white-space: pre-wrap; }
+.why .note-text { display: block; width: 100%; text-align: left; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.why .note-add { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; color: var(--mid); font-size: 15px; }
+.why .note-add span, .why.add span { flex: 1; text-align: left; }
 .why a { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mid); font-weight: 500; margin-top: 8px; }
-.why.add { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 500; font-size: 14px; min-height: 52px; }
+.why.add { display: flex; align-items: center; gap: 8px; color: var(--mid); font-size: 15px; min-height: 52px; }
 .actions { display: flex; gap: 10px; }
 .actions .btn { flex: 1; padding: 0 10px; }
 .facts { margin-top: 12px; }
