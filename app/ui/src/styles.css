@@ -241,6 +241,12 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .place-row .d { text-align: right; font-size: 13px; font-weight: 500; white-space: nowrap; display: grid; gap: 1px; }
 .place-row .d em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--soft); }
 .place-row .d em.open { color: var(--ok); }
+.place-row .d em.shut { color: var(--danger); font-weight: 500; }
+.order-btn { margin: 12px 0 4px; min-height: 46px; border-color: var(--ink); }
+.plan-bar { position: sticky; bottom: 0; margin: 8px -16px 0; padding: 12px 16px calc(10px + var(--safe-b)); background: var(--bg); border-top: 1px solid var(--line); display: grid; justify-items: center; gap: 2px; }
+.plan-bar .hint { margin: 4px 0 0; text-align: center; }
+.shell.wide .plan-bar { margin: 8px -20px 0; padding: 12px 20px 12px; }
+.route-line { stroke: var(--ink); fill: none; }
 
 .shell.wide .dest-page { display: grid; grid-template-columns: 392px 1fr; height: 100%; }
 .shell.wide .dest-list { order: 1; overflow-y: auto; border-right: 1px solid var(--line); padding: 20px 20px 40px; }

@@ -268,3 +268,84 @@ export function onOurMap(point, country) {
   if (point?.lat == null || !inMainlandChina(country)) return point;
   return { ...point, ...gcjToWgs(point.lat, point.lng) };
 }
+
+// ── a suggested order for a day ─────────────────────────────
+/** Length in km of visiting `points` in the given order, starting at `start` when there is one. */
+function pathLength(start, points) {
+  let total = 0, at = start;
+  for (const p of points) {
+    if (at) total += km(at, p);
+    at = p;
+  }
+  return total;
+}
+
+/** The shortest order in which to visit `points` ({id, lat, lng}), leaving from `start` ({lat, lng}).
+ *  Exact for up to eight stops. Beyond that: nearest next stop, then untangle crossings. Straight-line
+ *  distance throughout, which is enough to put a day's stops in a sensible sequence. */
+export function suggestOrder(points, start) {
+  if (points.length < 2) return points.map((p) => p.id);
+  let best = null, bestLength = Infinity;
+  if (points.length <= 8) {
+    const used = new Array(points.length).fill(false), path = [];
+    const walk = (length, at) => {
+      if (length >= bestLength) return;
+      if (path.length === points.length) { best = path.slice(); bestLength = length; return; }
+      for (let i = 0; i < points.length; i++) {
+        if (used[i]) continue;
+        used[i] = true; path.push(points[i]);
+        walk(length + (at ? km(at, points[i]) : 0), points[i]);
+        path.pop(); used[i] = false;
+      }
+    };
+    walk(0, start);
+    return best.map((p) => p.id);
+  }
+  const left = points.slice(), path = [];
+  let at = start || left[0];
+  while (left.length) {
+    let nearest = 0;
+    for (let i = 1; i < left.length; i++) if (km(at, left[i]) < km(at, left[nearest])) nearest = i;
+    at = left.splice(nearest, 1)[0];
+    path.push(at);
+  }
+  for (let improved = true; improved;) {
+    improved = false;
+    for (let i = 0; i < path.length - 1; i++) {
+      for (let j = i + 1; j < path.length; j++) {
+        const flipped = [...path.slice(0, i), ...path.slice(i, j + 1).reverse(), ...path.slice(j + 1)];
+        if (pathLength(start, flipped) + 1e-9 < pathLength(start, path)) { path.splice(0, path.length, ...flipped); improved = true; }
+      }
+    }
+  }
+  return path.map((p) => p.id);
+}
+
+/** One Google Maps link for a whole route. With no `origin`, Google starts from where the person is.
+ *  Google takes a destination and up to nine stops before it, so longer routes open their first ten. */
+export function routeUrl(stops, origin) {
+  const at = (p) => `${p.lat},${p.lng}`;
+  const leg = stops.slice(0, 10);
+  const params = new URLSearchParams({ api: "1", destination: at(leg[leg.length - 1]) });
+  if (origin) params.set("origin", at(origin));
+  if (leg.length > 1) params.set("waypoints", leg.slice(0, -1).map(at).join("|"));
+  return `https://www.google.com/maps/dir/?${params}`;
+}
+
+const planKey = (userId, destId) => `places:plan:${userId}:${destId}`;
+const todayStamp = () => new Date().toLocaleDateString("en-CA");
+/** The order suggested for this destination today, on this device. Yesterday's is forgotten. */
+export function readPlan(userId, destId) {
+  try {
+    const plan = JSON.parse(localStorage.getItem(planKey(userId, destId)));
+    return plan && plan.day === todayStamp() && Array.isArray(plan.ids) ? plan : null;
+  } catch {
+    return null;
+  }
+}
+export function writePlan(userId, destId, plan) {
+  try {
+    if (plan) localStorage.setItem(planKey(userId, destId), JSON.stringify({ ...plan, day: todayStamp() }));
+    else localStorage.removeItem(planKey(userId, destId));
+  } catch { /* storage is unavailable: the order lasts until the page is left */ }
+}

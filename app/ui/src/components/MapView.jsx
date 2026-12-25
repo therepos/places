@@ -14,11 +14,12 @@ function pinIcon(p, selected) {
 
 /** Map of a destination's places. `places` items: {id, lat, lng, name, num, visited}. */
 /** `padRight` is the width of anything covering the right edge of the map, such as the place panel. */
-export default function MapView({ places, selectedId, onSelect, me, onLocate, locating, tiles, padRight = 0, centre }) {
+export default function MapView({ places, selectedId, onSelect, me, onLocate, locating, tiles, padRight = 0, centre, route }) {
   const el = useRef(null);
   const map = useRef(null);
   const layer = useRef(null);
   const meLayer = useRef(null);
+  const routeLayer = useRef(null);
   const fitted = useRef("");
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
       L.tileLayer(tiles, { maxZoom: 19, referrerPolicy: "origin", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
     }
     m.setView([20, 0], 2);
+    routeLayer.current = L.layerGroup().addTo(m); // under the pins
     layer.current = L.layerGroup().addTo(m);
     meLayer.current = L.layerGroup().addTo(m);
     map.current = m;
@@ -72,6 +74,14 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
     if (sel && map.current) map.current.panInside([sel.lat, sel.lng], { paddingTopLeft: [48, 48], paddingBottomRight: [48 + padRight, 48] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, padRight]);
+
+  // A suggested order is drawn as a dotted line through its stops. Straight lines, not roads.
+  useEffect(() => {
+    routeLayer.current.clearLayers();
+    if (route?.length > 1) {
+      L.polyline(route.map((p) => [p.lat, p.lng]), { className: "route-line", weight: 3, dashArray: "1 9", lineCap: "round", interactive: false }).addTo(routeLayer.current);
+    }
+  }, [route]);
 
   useEffect(() => {
     meLayer.current.clearLayers();
