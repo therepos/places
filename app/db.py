@@ -58,6 +58,25 @@ PLACE_COLUMNS = [
 ]
 
 
+USER_COLUMNS = [
+    ("role", "TEXT DEFAULT 'user'"), ("email", "TEXT DEFAULT ''"), ("email_verified", "INTEGER DEFAULT 0"),
+    ("pending", "INTEGER DEFAULT 0"), ("disabled", "INTEGER DEFAULT 0"), ("last_seen", "TEXT DEFAULT ''"),
+    ("prefs", "TEXT DEFAULT '{}'"), ("google_key", "TEXT DEFAULT ''"), ("admin_reset_at", "TEXT DEFAULT ''"),
+]
+
+# Server-wide choices the admin can change. Stored in the meta table.
+SETTINGS = {"signup_mode": "invite", "invite_days": "7", "storage_cap_mb": "500"}
+
+
+def get_setting(conn, key):
+    row = conn.execute("SELECT value FROM meta WHERE key=?", (f"setting:{key}",)).fetchone()
+    return row["value"] if row else SETTINGS[key]
+
+
+def set_setting(conn, key, value):
+    conn.execute("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)", (f"setting:{key}", str(value)))
+
+
 def _columns(conn, table):
     return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
 
@@ -75,6 +94,20 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
             display_name TEXT DEFAULT '', password TEXT NOT NULL, created TEXT NOT NULL)"""
         )
+        have_user = _columns(conn, "users")
+        for col, typedef in USER_COLUMNS:
+            if col not in have_user:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col} {typedef}")
+        # One-time links: invitations, password resets and email confirmations. Stored hashed.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS tokens (
+            token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER, created TEXT NOT NULL,
+            expires TEXT NOT NULL, used INTEGER DEFAULT 0, email TEXT DEFAULT '', origin TEXT DEFAULT '')"""
+        )
+        token_cols = _columns(conn, "tokens")
+        for col in ("email", "origin"):
+            if col not in token_cols:
+                conn.execute(f"ALTER TABLE tokens ADD COLUMN {col} TEXT DEFAULT ''")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS auth_sessions (
             token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL)"""
@@ -99,11 +132,20 @@ def init_db():
         for col, typedef in PLACE_COLUMNS:
             if col not in have:
                 conn.execute(f"ALTER TABLE places ADD COLUMN {col} {typedef}")
-        if "client_key" not in _columns(conn, "inbox"):
+        inbox_cols = _columns(conn, "inbox")
+        if "client_key" not in inbox_cols:
             conn.execute("ALTER TABLE inbox ADD COLUMN client_key TEXT DEFAULT ''")
+        if "image_size" not in inbox_cols:
+            conn.execute("ALTER TABLE inbox ADD COLUMN image_size INTEGER DEFAULT 0")
+            for row in conn.execute("SELECT id, image FROM inbox WHERE image!=''").fetchall():
+                path = upload_dir() / row["image"]
+                conn.execute("UPDATE inbox SET image_size=? WHERE id=?", (path.stat().st_size if path.is_file() else 0, row["id"]))
         conn.execute("CREATE INDEX IF NOT EXISTS places_user ON places(user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS inbox_user ON inbox(user_id)")
         migrated = _migrate_legacy(conn, have)
+        # There is always exactly one way in for administration: the earliest account.
+        if not conn.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone():
+            conn.execute("UPDATE users SET role='admin' WHERE id=(SELECT MIN(id) FROM users)")
     if migrated:
         # Rewrite the file so removed secrets (old tokens, keyed photo URLs) do not linger in free pages.
         conn = sqlite3.connect(db_path(), isolation_level=None)

@@ -1,7 +1,6 @@
 """Google Places client. The API key never leaves this module:
 it is sent in a request header only, and never placed in a URL or a response."""
 import math
-import os
 import re
 from urllib.parse import parse_qs, unquote_plus, urlparse
 
@@ -45,16 +44,8 @@ class GoogleError(Exception):
     pass
 
 
-def _key():
-    return os.environ.get("GOOGLE_PLACES_API_KEY", "").strip()
-
-
-def configured():
-    return bool(_key())
-
-
-def _headers(mask=None, lang=None):
-    h = {"X-Goog-Api-Key": _key(), "Content-Type": "application/json"}
+def _headers(key, mask=None, lang=None):
+    h = {"X-Goog-Api-Key": key, "Content-Type": "application/json"}
     if mask:
         h["X-Goog-FieldMask"] = mask
     if lang:
@@ -62,18 +53,31 @@ def _headers(mask=None, lang=None):
     return h
 
 
-async def _request(method, url, **kw):
-    if not configured():
-        raise GoogleError("Google lookup is not configured")
+async def _request(method, url, key, mask=None, lang=None, **kw):
+    if not key:
+        raise GoogleError("Google lookup is not set up for your account")
     try:
         # No redirects: this request carries the key, and it must only ever reach places.googleapis.com.
         async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
-            resp = await client.request(method, url, **kw)
+            resp = await client.request(method, url, headers=_headers(key, mask, lang), **kw)
     except (httpx.RequestError, httpx.InvalidURL):
         raise GoogleError("Could not reach Google")
     if resp.status_code != 200:
         raise GoogleError(f"Google returned {resp.status_code}")
     return resp
+
+
+async def check_key(key):
+    """Try a key once with the cheapest possible call. Returns a message when it does not work."""
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
+            resp = await client.post(f"{BASE}/places:searchText", headers=_headers(key, "places.id"),
+                                     json={"textQuery": "Singapore", "maxResultCount": 1})
+    except (httpx.RequestError, httpx.InvalidURL):
+        return "Could not reach Google to test the key. Try again in a moment."
+    if resp.status_code == 200:
+        return None
+    return "Google did not accept this key. Check that Places API (New) is enabled for it and billing is set up."
 
 
 # ── address parsing ────────────────────────────────────────
@@ -140,27 +144,25 @@ def _extras(p):
 
 
 # ── calls ──────────────────────────────────────────────────
-async def search_text(query, near=None):
+async def search_text(query, near=None, *, key):
     body = {"textQuery": query[:200], "maxResultCount": 6}
     if near:
         body["locationBias"] = {"circle": {"center": {"latitude": near[0], "longitude": near[1]}, "radius": 2000.0}}
-    resp = await _request("POST", f"{BASE}/places:searchText", json=body, headers=_headers(SEARCH_MASK))
+    resp = await _request("POST", f"{BASE}/places:searchText", key, SEARCH_MASK, json=body)
     return [_slim(p) for p in resp.json().get("places", []) if p.get("location")]
 
 
-async def details(place_id):
+async def details(place_id, *, key):
     if not PLACE_ID.match(place_id or ""):
         raise GoogleError("Invalid place id")
-    resp = await _request("GET", f"{BASE}/places/{place_id}", headers=_headers(DETAIL_MASK))
+    resp = await _request("GET", f"{BASE}/places/{place_id}", key, DETAIL_MASK)
     p = resp.json()
     out = {**_slim(p), **_extras(p), "local_name": "", "local_address": ""}
     lang = LOCAL_LANG.get(out["country_code"])
     if lang:
         try:
-            r = await _request(
-                "GET", f"{BASE}/places/{place_id}", params={"languageCode": lang},
-                headers=_headers("displayName,formattedAddress"),
-            )
+            r = await _request("GET", f"{BASE}/places/{place_id}", key, "displayName,formattedAddress",
+                               params={"languageCode": lang})
             local = r.json()
             name = (local.get("displayName") or {}).get("text", "")
             out["local_name"] = name if name != out["name"] else ""
@@ -171,20 +173,20 @@ async def details(place_id):
     return out
 
 
-async def refresh(place_id):
+async def refresh(place_id, *, key):
     if not PLACE_ID.match(place_id or ""):
         raise GoogleError("Invalid place id")
-    resp = await _request("GET", f"{BASE}/places/{place_id}", headers=_headers(REFRESH_MASK))
+    resp = await _request("GET", f"{BASE}/places/{place_id}", key, REFRESH_MASK)
     return _extras(resp.json())
 
 
-async def photo(photo_name, width):
+async def photo(photo_name, width, *, key):
     if not PHOTO_NAME.match(photo_name or ""):
         raise GoogleError("Invalid photo")
     width = max(100, min(int(width), 1600))
     # Step 1, with the key: ask where the image lives instead of being redirected to it.
-    meta = await _request("GET", f"{BASE}/{photo_name}/media",
-                          params={"maxWidthPx": width, "skipHttpRedirect": "true"}, headers=_headers())
+    meta = await _request("GET", f"{BASE}/{photo_name}/media", key,
+                          params={"maxWidthPx": width, "skipHttpRedirect": "true"})
     try:
         uri = meta.json().get("photoUri", "")
     except ValueError:

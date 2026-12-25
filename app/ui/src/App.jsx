@@ -1,6 +1,6 @@
 import { Component, useEffect, useState } from "react";
 import { AppProvider, useApp } from "./store.jsx";
-import { Link, matchRoute, navigate, useLocation } from "./router.jsx";
+import { Link, linkToken, matchRoute, navigate, useLocation } from "./router.jsx";
 import Icon from "./components/Icon.jsx";
 import Auth from "./pages/Auth.jsx";
 import Home from "./pages/Home.jsx";
@@ -11,6 +11,8 @@ import Find from "./pages/Find.jsx";
 import Add, { quickAdd } from "./pages/Add.jsx";
 import Share from "./pages/Share.jsx";
 import Settings from "./pages/Settings.jsx";
+import Admin from "./pages/Admin.jsx";
+import { api } from "./api.js";
 
 export function useWide() {
   const query = "(min-width: 900px)";
@@ -60,7 +62,8 @@ function Root() {
   if (app.boot === "loading") {
     return <div className="splash" role="status"><span className="wordmark"><Icon name="pinFill" size={22} />Travel</span></div>;
   }
-  if (!app.user) return <><Auth /><Toast /></>;
+  // A reset link must work whether or not someone is signed in on this device.
+  if (!app.user || path === "/reset") return <><Auth path={path} query={query} /><Toast /></>;
 
   let page;
   let m;
@@ -79,6 +82,9 @@ function Root() {
   else if (path === "/find") page = <Find key={query.toString()} q={query.get("q") || ""} link={query.get("link") || ""} />;
   else if (path === "/add") page = <Add />;
   else if (path === "/settings") page = <Settings />;
+  else if (path === "/admin") page = <Admin />;
+  else if (path === "/verify") page = <Confirm />;
+  else if (path === "/join") page = <Missing what="invitation" signedIn />;
   else page = <Missing what="page" />;
 
   return (
@@ -100,12 +106,36 @@ function Root() {
   );
 }
 
-function Missing({ what }) {
+function Missing({ what, signedIn }) {
   return (
     <div className="empty">
-      <h1>That {what} is not here</h1>
-      <p>It may have been deleted or moved.</p>
+      <h1>{signedIn ? "You are already signed in" : `That ${what} is not here`}</h1>
+      <p>{signedIn ? "An invitation is for someone without an account. Sign out first to use it." : "It may have been deleted or moved."}</p>
       <Link className="btn" to="/">Go to destinations</Link>
+    </div>
+  );
+}
+
+/** Confirms an email address from the emailed link, for someone already signed in. */
+function Confirm() {
+  const app = useApp();
+  const [token] = useState(linkToken);
+  const [state, setState] = useState("working");
+  useEffect(() => {
+    api("/auth/verify", { method: "POST", body: { token } })
+      .then(async () => {
+        const me = await api("/auth/me");
+        if (me.user) app.adoptUser(me.user);
+        setState("done");
+      })
+      .catch(() => setState("failed"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="empty" role="status">
+      <h1>{state === "working" ? "Confirming your email…" : state === "done" ? "Your email is confirmed" : "This link is no longer valid"}</h1>
+      {state === "failed" && <p>Open Settings and save your email again to get a new link.</p>}
+      {state !== "working" && <Link className="btn" to={state === "done" ? "/" : "/settings"}>{state === "done" ? "Go to destinations" : "Open Settings"}</Link>}
     </div>
   );
 }

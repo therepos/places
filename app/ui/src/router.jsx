@@ -54,6 +54,11 @@ export function Link({ to, children, onClick, ...rest }) {
   );
 }
 
+/** The one-time token in an emailed link. It rides in the fragment, which is never sent to a server. */
+export function linkToken() {
+  return new URLSearchParams(location.hash.slice(1)).get("token") || new URLSearchParams(location.search).get("token") || "";
+}
+
 /** matchRoute("/d/:id", "/d/12") -> { id: "12" } */
 export function matchRoute(pattern, path) {
   const a = pattern.split("/").filter(Boolean);

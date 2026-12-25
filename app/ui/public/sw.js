@@ -7,7 +7,7 @@ const PHOTOS = "travel-photos-v1";
 const KEEP = [SHELL, PHOTOS];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(SHELL).then((c) => c.add("/")).catch(() => {}).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(["/", "/theme.js"])).catch(() => {}).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -75,6 +75,15 @@ self.addEventListener("fetch", (event) => {
         }
         return resp;
       }).catch(() => caches.match("/"))
+    );
+    return;
+  }
+  if (url.pathname === "/theme.js") { // fresh when online, still there when not
+    event.respondWith(
+      fetch(req).then((resp) => {
+        if (resp.ok) { const copy = resp.clone(); caches.open(SHELL).then((c) => c.put(req, copy)); }
+        return resp;
+      }).catch(() => caches.match(req))
     );
     return;
   }

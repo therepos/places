@@ -1,14 +1,44 @@
 import { useRef, useState } from "react";
 import { useApp } from "../store.jsx";
-import { goBack } from "../router.jsx";
+import { api } from "../api.js";
+import { Link, goBack } from "../router.jsx";
 import Icon from "../components/Icon.jsx";
+import Sheet from "../components/Sheet.jsx";
+
+export function Segmented({ value, options, onChange, label }) {
+  return (
+    <div className="seg small" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button key={key} type="button" className={value === key ? "on" : ""} aria-pressed={value === key} onClick={() => onChange(key)}>{text}</button>
+      ))}
+    </div>
+  );
+}
 
 export default function Settings() {
   const app = useApp();
+  const { user } = app;
   const file = useRef(null);
+  const [name, setName] = useState(user.display_name);
+  const [email, setEmail] = useState(user.email);
+  const [emailPw, setEmailPw] = useState("");
+  const emailChanged = email.trim().toLowerCase() !== user.email;
   const [pw, setPw] = useState(null); // null = closed
   const [pwError, setPwError] = useState("");
+  const [key, setKey] = useState("");
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
+  /** Save a change to the profile and report it. */
+  const save = async (body, done) => {
+    try {
+      const res = await api("/auth/profile", { method: "PATCH", body });
+      app.adoptUser(res.user);
+      if (done) app.notify(typeof done === "function" ? done(res) : done);
+    } catch (err) {
+      app.notify(err.message);
+    }
+  };
   const changePassword = async (e) => {
     e.preventDefault();
     setPwError("");
@@ -21,6 +51,26 @@ export default function Settings() {
       setPwError(err.status === 422 ? "The new password needs at least 8 characters." : err.message);
     }
   };
+  const saveKey = async (e) => {
+    e.preventDefault();
+    setKeyBusy(true);
+    try {
+      const res = await api("/auth/google-key", { method: "PUT", body: { key: key.trim() } });
+      app.adoptUser(res.user);
+      setKey("");
+      app.notify("Key saved and working. Google lookup is on.");
+    } catch (err) {
+      app.notify(err.status === 422 ? "That does not look like a Google API key." : err.message);
+    }
+    setKeyBusy(false);
+  };
+  const removeKey = async () => {
+    try {
+      app.adoptUser((await api("/auth/google-key", { method: "DELETE" })).user);
+      app.notify("Key removed.");
+    } catch (err) { app.notify(err.message); }
+  };
+  const prefs = user.prefs;
 
   return (
     <div className="page settings">
@@ -32,10 +82,40 @@ export default function Settings() {
       <section>
         <h2 className="label">Account</h2>
         <div className="card row">
-          <span className="avatar large">{(app.user.display_name || "?")[0].toUpperCase()}</span>
-          <span className="grow"><b>{app.user.display_name}</b><small>@{app.user.username}</small></span>
+          <span className="avatar large">{(user.display_name || "?")[0].toUpperCase()}</span>
+          <span className="grow"><b>{user.display_name}</b>{user.role === "admin" && <span className="tag accent">Admin</span>}<small>@{user.username}</small></span>
           <button className="btn ghost small" onClick={app.signOut}>Sign out</button>
         </div>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save({ display_name: name.trim() }, "Name saved"); }}>
+          <div className="field-row form">
+            <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required /></label>
+            <button className="btn ghost small" disabled={name.trim() === user.display_name}>Save</button>
+          </div>
+        </form>
+        <form className="card" onSubmit={async (e) => {
+          e.preventDefault();
+          await save({ email, password: emailPw }, (res) => res.verification_sent ? "Saved. Open the link we emailed you to confirm it." : "Email saved");
+          setEmailPw("");
+        }}>
+          <div className="form">
+            <label><span>Email{user.email && (user.email_verified ? <span className="tag ok">Confirmed</span> : <span className="tag">Not confirmed</span>)}</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} placeholder="you@example.com" autoComplete="email" />
+            </label>
+            {emailChanged && (
+              <div className="field-row">
+                <label>Your password, to confirm the change
+                  <input type="password" value={emailPw} onChange={(e) => setEmailPw(e.target.value)} autoComplete="current-password" required />
+                </label>
+                <button className="btn small">Save</button>
+              </div>
+            )}
+          </div>
+          <p className="hint">{!app.meta.email_enabled
+            ? "This server cannot send email yet, so a forgotten password is reset by the admin."
+            : user.email && !user.email_verified
+              ? "Not confirmed yet. Until you open the link we sent, this address cannot be used to reset your password or to sign in."
+              : "Used to reset a forgotten password. Nothing else is sent."}</p>
+        </form>
         {pw === null ? (
           <button className="card link" onClick={() => setPw({ current: "", next: "", again: "" })}>Change password <Icon name="chevron" size={16} /></button>
         ) : (
@@ -47,6 +127,70 @@ export default function Settings() {
             <div className="sheet-actions"><button type="button" className="btn ghost" onClick={() => setPw(null)}>Cancel</button><button className="btn">Change password</button></div>
           </form>
         )}
+        {user.role === "admin" && (
+          <Link className="card link" to="/admin"><span><Icon name="globe" /> People and sign-up</span><Icon name="chevron" size={16} /></Link>
+        )}
+      </section>
+
+      <section>
+        <h2 className="label">Preferences</h2>
+        <div className="card">
+          <div className="pref">
+            <span><b>Appearance</b><small>Device follows your phone or computer</small></span>
+            <Segmented label="Appearance" value={prefs.theme} onChange={(theme) => save({ theme })} options={[["system", "Device"], ["light", "Light"], ["dark", "Dark"]]} />
+          </div>
+          <div className="pref">
+            <span><b>Distances</b></span>
+            <Segmented label="Distances" value={prefs.units} onChange={(units) => save({ units })} options={[["km", "km"], ["mi", "miles"]]} />
+          </div>
+          <div className="pref">
+            <span><b>Directions open in</b><small>You can still choose per destination</small></span>
+            <select aria-label="Directions open in" value={prefs.maps_app} onChange={(e) => save({ maps_app: e.target.value })}>
+              <option value="">Ask each time</option><option value="google">Google Maps</option><option value="amap">Amap 高德地图</option><option value="apple">Apple Maps</option>
+            </select>
+          </div>
+          <div className="pref">
+            <span><b>Reach of a new destination</b><small>Places within this many km are filed together</small></span>
+            <input aria-label="Reach of a new destination, in kilometres" type="number" inputMode="numeric" min={5} max={300} defaultValue={prefs.radius_km}
+              onBlur={(e) => { const km = Math.round(Number(e.target.value)); if (km >= 5 && km <= 300 && km !== prefs.radius_km) save({ radius_km: km }, "Saved"); else e.target.value = prefs.radius_km; }} />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="label">Google lookup</h2>
+        <div className="card text">
+          {user.google_key_tail ? (
+            <>
+              <p><b>On.</b> Using your key ending in {user.google_key_tail}. Typing a name finds the place with its hours, photos and local-language address.</p>
+              <button className="text-btn danger" onClick={removeKey}>Remove my key</button>
+            </>
+          ) : app.meta.google ? (
+            <p><b>On.</b> Using the key set on the server. You can add your own below instead.</p>
+          ) : (
+            <p><b>Off.</b> You can still save places from Google Maps links, or by name. Add your own Google key to search by name and get hours and photos.</p>
+          )}
+          {!user.google_key_tail && (
+            <form className="form" onSubmit={saveKey}>
+              <div className="field-row">
+                <label>Your Google API key
+                  <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder="AIza…" minLength={20} maxLength={200} required />
+                </label>
+                <button className="btn small" disabled={keyBusy || key.trim().length < 20}>{keyBusy ? "Testing…" : "Save"}</button>
+              </div>
+            </form>
+          )}
+          <details className="guide">
+            <summary>How to get a key, and what it costs</summary>
+            <ol>
+              <li>Open console.cloud.google.com and create a project. Google asks for a billing account.</li>
+              <li>Under APIs and Services, enable <b>Places API (New)</b>.</li>
+              <li>Under Credentials, create an API key. Restrict it to Places API (New) only.</li>
+              <li>Under Billing, set a budget alert. Personal use normally stays inside Google’s free monthly allowance.</li>
+            </ol>
+            <p className="hint">Your key is tested once, stored encrypted, and never shown again, not to you and not to the admin in the app. Whoever runs this server could still read it from the machine, which is why step 3 matters.</p>
+          </details>
+        </div>
       </section>
 
       <section>
@@ -55,15 +199,6 @@ export default function Settings() {
           <p><b>Android phone.</b> Open this site in Chrome or Samsung Internet, choose “Install app” or “Add to Home screen”. Travel then appears when you tap Share in Instagram, TikTok, Maps, your gallery and other apps.</p>
           <p><b>iPad.</b> Copy the link, open Travel, tap Add, then Paste. Add Travel to the Home Screen from Safari’s share menu for a full-screen app.</p>
           <p><b>Laptop.</b> Paste a link into the box at the top of the page.</p>
-        </div>
-      </section>
-
-      <section>
-        <h2 className="label">Google lookup</h2>
-        <div className="card text">
-          {app.meta.google
-            ? <p><b>On.</b> Typing a name finds the place, its hours, photos and local-language address.</p>
-            : <p><b>Off.</b> No Google key is set on the server. You can still save places from Google Maps links, or by name without a map position.</p>}
         </div>
       </section>
 
@@ -78,8 +213,37 @@ export default function Settings() {
           if (res) app.notify(`Restored ${res.imported} ${res.imported === 1 ? "place" : "places"}${res.inbox ? ` and ${res.inbox} inbox ${res.inbox === 1 ? "item" : "items"}` : ""}${res.skipped ? `, skipped ${res.skipped} already here` : ""}`);
         }} />
         <button className="card link" onClick={() => file.current.click()}><span><Icon name="upload" /> Restore from a backup</span><Icon name="chevron" size={16} /></button>
-        <p className="hint">Restoring adds places you do not have yet. Nothing is overwritten. Backups from the previous version work too. Screenshots in the inbox are not part of a backup.</p>
+        <p className="hint">Restoring adds places you do not have yet. Nothing is overwritten. Screenshots in the inbox are not part of a backup.</p>
       </section>
+
+      <section>
+        <h2 className="label">Leave</h2>
+        <button className="card link danger" onClick={() => setRemoving(true)}><span className="text-danger"><Icon name="trash" /> Delete my account</span><Icon name="chevron" size={16} /></button>
+      </section>
+
+      {removing && <DeleteAccount onClose={() => setRemoving(false)} />}
     </div>
+  );
+}
+
+function DeleteAccount({ onClose }) {
+  const app = useApp();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <Sheet title="Delete your account?" onClose={onClose}>
+      <form className="form" onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          await api("/auth/delete-account", { method: "POST", body: { password } });
+          location.assign("/");
+        } catch (err) { setError(err.message); }
+      }}>
+        <p className="sheet-note">This removes your account, every place, destination and inbox item you saved, and your Google key. It cannot be undone. Download a backup first if you might want them later.</p>
+        <label>Your password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="sheet-actions"><button type="button" className="btn ghost" onClick={onClose}>Keep my account</button><button className="btn danger">Delete everything</button></div>
+      </form>
+    </Sheet>
   );
 }

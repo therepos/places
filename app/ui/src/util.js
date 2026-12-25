@@ -6,9 +6,24 @@ export function km(a, b) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
-export function formatKm(d) {
+/** A distance given in kilometres, shown in the person's units. */
+export function formatKm(d, units = "km") {
+  if (units === "mi") {
+    const mi = d * 0.621371;
+    if (mi < 0.1) return `${Math.max(10, Math.round((mi * 5280) / 10) * 10)} ft`;
+    return mi < 10 ? `${mi.toFixed(1)} mi` : `${Math.round(mi)} mi`;
+  }
   if (d < 1) return `${Math.max(10, Math.round(d * 100) * 10)} m`;
   return d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`;
+}
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function clock(hour, minute) {

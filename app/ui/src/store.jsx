@@ -16,6 +16,7 @@ function clearPrivateCaches() {
   } catch { /* not available */ }
 }
 const USER_KEY = "travel:user";
+const LAST_USER_KEY = "travel:last-user"; // survives sign-out, to notice when someone else signs in here
 const stateKey = (id) => `travel:state:${id}`;
 
 function read(key) {
@@ -37,7 +38,7 @@ function write(key, value) {
 export function AppProvider({ children }) {
   const [boot, setBoot] = useState("loading"); // loading | ready
   const [user, setUser] = useState(null);
-  const [meta, setMeta] = useState({ signup_open: false, google: false, tiles: "" });
+  const [meta, setMeta] = useState({ signup: { first: false, open: false }, email_enabled: false, tiles: "" });
   const [data, setData] = useState(EMPTY);
   const [offline, setOffline] = useState(false);
   const [pending, setPending] = useState(0); // captures waiting to sync
@@ -102,11 +103,12 @@ export function AppProvider({ children }) {
     (async () => {
       try {
         const [me, config] = await Promise.all([api("/auth/me"), api("/config")]);
-        setMeta({ signup_open: me.signup_open, google: me.google, tiles: config.tiles });
-        write("travel:meta", { google: me.google, tiles: config.tiles });
+        setMeta({ signup: me.signup, email_enabled: me.email_enabled, tiles: config.tiles });
+        write("travel:meta", { tiles: config.tiles });
         if (me.user) {
           setUser(me.user);
           write(USER_KEY, me.user);
+          write(LAST_USER_KEY, me.user.id);
           setData(read(stateKey(me.user.id)) || EMPTY);
           // The share landing page handles the capture it was opened for.
           if (location.pathname !== "/share") await flushOutbox();
@@ -163,6 +165,9 @@ export function AppProvider({ children }) {
     signIn: async (mode, body) => {
       const res = await api(`/auth/${mode}`, { method: "POST", body });
       clearPrivateCaches();
+      // Captures queued by whoever used this browser before must not land in this person's inbox.
+      if (read(LAST_USER_KEY) !== res.user.id) await outbox.clear();
+      write(LAST_USER_KEY, res.user.id);
       setUser(res.user);
       write(USER_KEY, res.user);
       setData(read(stateKey(res.user.id)) || EMPTY);
@@ -188,8 +193,27 @@ export function AppProvider({ children }) {
       setData(EMPTY);
       try {
         const me = await api("/auth/me");
-        setMeta((m) => ({ ...m, signup_open: me.signup_open }));
+        setMeta((m) => ({ ...m, signup: me.signup, email_enabled: me.email_enabled }));
       } catch { /* offline */ }
+    },
+    /** Create an account. Returns { verify: true } when the person must confirm their email first. */
+    register: async (body) => {
+      const res = await api("/auth/register", { method: "POST", body });
+      if (res.user) {
+        clearPrivateCaches();
+        await outbox.clear();
+        write(LAST_USER_KEY, res.user.id);
+        setUser(res.user);
+        write(USER_KEY, res.user);
+        setData(EMPTY);
+        await refresh(res.user.id);
+      }
+      return res;
+    },
+    /** Replace the signed-in person's details after they change something about their account. */
+    adoptUser: (next) => {
+      setUser(next);
+      write(USER_KEY, next);
     },
     search: (q, near) => api(`/search?q=${encodeURIComponent(q)}${near ? `&lat=${near.lat}&lng=${near.lng}` : ""}`),
     resolveLink: (url) => api("/resolve-link", { method: "POST", body: { url } }),
@@ -229,6 +253,16 @@ export function AppProvider({ children }) {
     },
   }), [act, refresh, flushOutbox, notify, user]);
 
-  const value = { boot, user, meta, data, offline, pending, toast, notify, refresh, flushOutbox, setPending, ...actions };
+  // Follow the person's theme choice on this device.
+  const theme = user?.prefs?.theme;
+  useEffect(() => {
+    if (theme) window.applyTravelTheme?.(theme);
+  }, [theme]);
+
+  const value = {
+    boot, user, data, offline, pending, toast, notify, refresh, flushOutbox, setPending, ...actions,
+    meta: { ...meta, google: Boolean(user?.google) }, // lookup is per person: their own key
+    units: user?.prefs?.units || "km",
+  };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from auth import current_user
-from db import db, today, upload_dir
+from db import db, get_setting, today, upload_dir
 from places import inbox_out
 
 router = APIRouter(prefix="/api/inbox", dependencies=[Depends(current_user)])
@@ -68,6 +68,7 @@ async def add_item(user_id, url="", title="", text="", words="", file: Optional[
         if conn.execute("SELECT COUNT(*) FROM inbox WHERE user_id=? AND done=0", (user_id,)).fetchone()[0] >= MAX_OPEN_ITEMS:
             raise HTTPException(409, "Your inbox is full. Sort or delete some items first.")
     image_name = image_type = ""
+    image_size = 0
     if file is not None and file.filename is not None:
         data = await file.read(MAX_IMAGE_BYTES + 1)
         if len(data) > MAX_IMAGE_BYTES:
@@ -76,6 +77,12 @@ async def add_item(user_id, url="", title="", text="", words="", file: Optional[
             image_type, ext = sniff_image(data[:16])
             if not image_type:
                 raise HTTPException(415, "Only images can be saved")
+            image_size = len(data)
+            with db() as conn:  # each person has a ceiling, set by the admin
+                used = conn.execute("SELECT COALESCE(SUM(image_size),0) FROM inbox WHERE user_id=?", (user_id,)).fetchone()[0]
+                cap = int(get_setting(conn, "storage_cap_mb")) * 1024 * 1024
+            if used + image_size > cap:
+                raise HTTPException(413, "Your image storage is full. Sort or delete some inbox images first.")
             image_name = f"{user_id}-{secrets.token_hex(16)}.{ext}"
             (upload_dir() / image_name).write_bytes(data)
     kind = "image" if image_name else "link" if url else "text"
@@ -83,8 +90,8 @@ async def add_item(user_id, url="", title="", text="", words="", file: Optional[
         raise HTTPException(400, "Nothing to save")
     with db() as conn:
         cur = conn.execute(
-            "INSERT INTO inbox (user_id,kind,url,title,words,image,image_type,created,client_key) VALUES (?,?,?,?,?,?,?,?,?)",
-            (user_id, kind, url, title, words.strip()[:1000], image_name, image_type or "", today(), client_key),
+            "INSERT INTO inbox (user_id,kind,url,title,words,image,image_type,image_size,created,client_key) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (user_id, kind, url, title, words.strip()[:1000], image_name, image_type or "", image_size, today(), client_key),
         )
         return inbox_out(conn.execute("SELECT * FROM inbox WHERE id=?", (cur.lastrowid,)).fetchone())
 

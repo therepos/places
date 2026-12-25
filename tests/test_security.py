@@ -8,7 +8,9 @@ import auth
 import main
 from conftest import make_client
 
-PUBLIC = {"/api/auth/me", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/config", "/api/{rest:path}"}
+PUBLIC = {"/api/auth/me", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/config", "/api/{rest:path}",
+          # These exist for people who cannot sign in. Each is throttled and reveals nothing about accounts.
+          "/api/auth/invite", "/api/auth/forgot", "/api/auth/reset", "/api/auth/verify", "/api/auth/resend"}
 
 
 def test_every_data_endpoint_requires_login(anon):
@@ -16,12 +18,14 @@ def test_every_data_endpoint_requires_login(anon):
     for route in main.app.routes:
         if not isinstance(route, APIRoute) or not route.path.startswith("/api/") or route.path in PUBLIC:
             continue
-        path = route.path.replace("{place_id}", "1").replace("{dest_id}", "1").replace("{item_id}", "1")
+        path = route.path
+        for param in ("place_id", "dest_id", "item_id", "user_id", "invite_id"):
+            path = path.replace("{%s}" % param, "1")
         for method in route.methods:
             r = anon.request(method, path)
             assert r.status_code == 401, f"{method} {path} answered {r.status_code} without a session"
             checked += 1
-    assert checked >= 18
+    assert checked >= 30
 
 
 @pytest.mark.parametrize("path", [
@@ -60,14 +64,17 @@ def test_security_headers(anon):
 
 
 def test_signup_closes_after_first_account(anon):
-    assert anon.get("/api/auth/me").json()["signup_open"] is True
+    assert anon.get("/api/auth/me").json()["signup"] == {"first": True, "open": True}
     assert anon.post("/api/auth/register", json={"username": "", "password": ""}).status_code == 422
     assert anon.post("/api/auth/register", json={"username": "al", "password": "short"}).status_code == 400
     assert anon.post("/api/auth/register", json={"username": "a b", "password": "long-enough-1"}).status_code == 400
     assert anon.post("/api/auth/register", json={"username": "Alice", "password": "long-enough-1"}).status_code == 200
+    assert anon.get("/api/auth/me").json()["user"]["role"] == "admin"  # the first account runs the server
     with make_client() as other:
-        assert other.get("/api/auth/me").json()["signup_open"] is False
+        assert other.get("/api/auth/me").json()["signup"] == {"first": False, "open": False}
         assert other.post("/api/auth/register", json={"username": "mallory", "password": "long-enough-1"}).status_code == 403
+        bad = other.post("/api/auth/register", json={"username": "mallory", "password": "long-enough-1", "invite": "made-up"})
+        assert bad.status_code == 403
 
 
 def test_login_is_throttled(alice):
@@ -224,13 +231,18 @@ def _req(peer, forwarded=None):
     return type("R", (), {"client": type("C", (), {"host": peer}), "headers": headers})
 
 
-def test_caller_address_behind_a_proxy():
-    # Direct visitor: the peer is the caller, and a header they send is ignored.
-    assert auth.client_ip(_req("8.8.8.8")) == "8.8.8.8"
+def test_caller_address_behind_a_proxy(monkeypatch):
+    # Nobody is believed by default, not even a caller on the local network.
+    monkeypatch.delenv("TRUSTED_PROXY", raising=False)
     assert auth.client_ip(_req("8.8.8.8", "10.0.0.1")) == "8.8.8.8"
-    # Behind a proxy on a private network: the address the proxy appended last is the caller.
+    assert auth.client_ip(_req("172.18.0.2", "198.51.100.7")) == "172.18.0.2"
+    assert auth.client_ip(_req("127.0.0.1", "198.51.100.7")) == "127.0.0.1"
+    # Only the named proxy is believed, and only for the address it appended last.
+    monkeypatch.setenv("TRUSTED_PROXY", "172.18.0.2, 10.9.0.0/24, nonsense")
     assert auth.client_ip(_req("172.18.0.2", "198.51.100.7")) == "198.51.100.7"
     assert auth.client_ip(_req("172.18.0.2", "1.2.3.4, 198.51.100.7")) == "198.51.100.7"  # a spoofed first hop is ignored
+    assert auth.client_ip(_req("10.9.0.77", "198.51.100.8")) == "198.51.100.8"
+    assert auth.client_ip(_req("172.18.0.3", "198.51.100.7")) == "172.18.0.3"  # a neighbour of the proxy is not the proxy
     assert auth.client_ip(_req("172.18.0.2", "garbage")) == "172.18.0.2"
     assert auth.client_ip(_req("172.18.0.2")) == "172.18.0.2"
 

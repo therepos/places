@@ -102,7 +102,7 @@ export default function Destination({ id, wide, selectedId }) {
                       {p.note && <q>{p.note}</q>}
                     </span>
                     <span className="d">
-                      {p.dist != null && <span>{formatKm(p.dist)}</span>}
+                      {p.dist != null && <span>{formatKm(p.dist, app.units)}</span>}
                       {open && !p.visited && <em className={open.open ? "open" : ""}>{open.label}</em>}
                     </span>
                   </Link>

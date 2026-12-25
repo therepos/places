@@ -6,6 +6,7 @@ from xml.sax.saxutils import escape
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
+import auth
 import geo
 import gplaces
 from auth import current_user
@@ -109,7 +110,7 @@ async def search(q: str = Query(min_length=2, max_length=200), lat: Optional[flo
                  lng: Optional[float] = None, user=Depends(current_user)):
     near = (lat, lng) if lat is not None and lng is not None else None
     try:
-        results = await gplaces.search_text(q, near)
+        results = await gplaces.search_text(q, near, key=auth.google_key_for(user))
     except gplaces.GoogleError as e:
         raise HTTPException(503, str(e))
     with db() as conn:
@@ -175,7 +176,7 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
             if dup:
                 return {"place": place_out(dup), "duplicate": True}
         try:
-            d = await gplaces.details(body.google_place_id)
+            d = await gplaces.details(body.google_place_id, key=auth.google_key_for(user))
         except gplaces.GoogleError as e:
             raise HTTPException(503, str(e))
     elif not body.name.strip():
@@ -187,17 +188,18 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
         else:
             name, lat, lng, hint = body.name.strip(), body.lat, body.lng, body.destination_name or body.name
         located = lat is not None and lng is not None
+        reach = user["prefs"]["radius_km"]  # how far a new destination of this person's reaches
 
         manual = 0
         if body.destination_id:
             dest_id = _own_dest(conn, user, body.destination_id)["id"]
             manual = 1
         elif located:
-            dest_id = geo.assign(conn, uid, lat, lng, body.destination_name or hint)
+            dest_id = geo.assign(conn, uid, lat, lng, body.destination_name or hint, reach)
         elif body.near_lat is not None and body.near_lng is not None:
-            dest_id = geo.assign_near(conn, uid, body.near_lat, body.near_lng, body.destination_name)
+            dest_id = geo.assign_near(conn, uid, body.near_lat, body.near_lng, body.destination_name, reach)
         else:
-            dest_id = geo.find_or_create_by_name(conn, uid, body.destination_name)
+            dest_id = geo.find_or_create_by_name(conn, uid, body.destination_name, reach)
 
         g = d or {}
         cur = conn.execute(
@@ -271,7 +273,7 @@ async def refresh_place(place_id: int, user=Depends(current_user)):
     if not row["google_place_id"]:
         raise HTTPException(400, "This place has no Google reference")
     try:
-        g = await gplaces.refresh(row["google_place_id"])
+        g = await gplaces.refresh(row["google_place_id"], key=auth.google_key_for(user))
     except gplaces.GoogleError as e:
         raise HTTPException(503, str(e))
     with db() as conn:
@@ -295,7 +297,7 @@ async def place_photo(place_id: int, i: int = Query(0, ge=0, le=20), w: int = Qu
     if i >= len(names):
         raise HTTPException(404, "No photo")
     try:
-        data, ctype = await gplaces.photo(names[i], w)
+        data, ctype = await gplaces.photo(names[i], w, key=auth.google_key_for(user))
     except gplaces.GoogleError:
         raise HTTPException(404, "Photo unavailable")
     return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, max-age=604800"})
