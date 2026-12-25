@@ -525,9 +525,15 @@ def test_a_route_is_saved_with_its_destination(alice, bob):
     other = alice.post("/api/places", json={"name": "Elsewhere", "lat": 35.6, "lng": 139.7, "destination_name": "Tokyo"}).json()["place"]["id"]
     assert made[0]["destination"]["route"] is None
     r = alice.put(f"/api/destinations/{dest}/route", json={"ids": [ids[2], ids[0]], "start": ids[2]})
-    assert r.json()["destination"]["route"] == {"ids": [ids[2], ids[0]], "start": ids[2], "here": None}
+    assert r.json()["destination"]["route"] == {"ids": [ids[2], ids[0]], "start": ids[2], "here": None, "label": ""}
     r = alice.put(f"/api/destinations/{dest}/route", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}})
-    assert r.json()["destination"]["route"] == {"ids": ids, "start": "me", "here": {"lat": 1.3, "lng": 103.8}}
+    assert r.json()["destination"]["route"] == {"ids": ids, "start": "me", "here": {"lat": 1.3, "lng": 103.8}, "label": ""}
+    # A start that was searched for is a named point. It is kept with the route, not added to the places.
+    r = alice.put(f"/api/destinations/{dest}/route", json={"ids": ids, "here": {"lat": 1.2838, "lng": 103.8591}, "label": " Marina Bay Sands "})
+    assert r.json()["destination"]["route"] == {"ids": ids, "start": "point", "here": {"lat": 1.2838, "lng": 103.8591}, "label": "Marina Bay Sands"}
+    assert len(alice.get("/api/state").json()["places"]) == 4
+    assert alice.put(f"/api/destinations/{dest}/route", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}, "label": "x" * 121}).status_code == 422
+    r = alice.put(f"/api/destinations/{dest}/route", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}})
     assert next(d for d in alice.get("/api/state").json()["destinations"] if d["id"] == dest)["route"]["ids"] == ids
     # Only this destination's own places, a start that is on the route, and somewhere to start from.
     assert alice.put(f"/api/destinations/{dest}/route", json={"ids": [ids[0], other], "start": ids[0]}).status_code == 400

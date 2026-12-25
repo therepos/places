@@ -24,7 +24,8 @@ export default function Destination({ id, wide, selectedId }) {
 
   const all = useMemo(() => app.data.places.filter((p) => p.destination_id === id), [app.data.places, id]);
   const country = dest ? countryOf(dest, all) : "";
-  const plan = dest?.route || null; // { ids, start: "me" | place id, here }
+  const plan = dest?.route || null; // { ids, start: "me" | "point" | place id, here, label }
+  const fromPoint = plan && (plan.start === "me" || plan.start === "point") && plan.here; // the route leaves from a point, not a stop
 
   useEffect(() => { noteRecentDestination(app.user?.id, id); }, [app.user?.id, id]);
   const selected = all.find((p) => p.id === selectedId);
@@ -43,7 +44,7 @@ export default function Destination({ id, wide, selectedId }) {
     if (plan) {
       // Stops still to visit, in the saved order. A stop drops off once it is visited.
       const place = (pid) => todo.find((p) => p.id === pid && p.located);
-      let at = plan.start === "me" ? plan.here : null;
+      let at = fromPoint || null;
       stops = plan.ids.map(place).filter(Boolean).map((p) => {
         const leg = at ? km(at, drawn(p)) : null;
         at = drawn(p);
@@ -68,12 +69,13 @@ export default function Destination({ id, wide, selectedId }) {
     look: picking ? (picked.includes(p.id) ? "picked" : "dot")
       : p.visited ? (p.favorite ? "fav" : "visited")
       : planned && !p.stop ? "dot" : "",
-  })), [todo, visited, drawn, picking, picked, planned]);
-  const route = useMemo(() => (planned && !picking ? [...(plan.start === "me" && plan.here ? [plan.here] : []), ...stops.map(drawn)] : null), [planned, picking, plan, stops, drawn]);
+  })).concat(planned && !picking && plan.start === "point" && plan.here ? [{ id: -1, name: plan.label, lat: plan.here.lat, lng: plan.here.lng, look: "start" }] : []),
+  [todo, visited, drawn, picking, picked, planned, plan]);
+  const route = useMemo(() => (planned && !picking ? [...(fromPoint ? [fromPoint] : []), ...stops.map(drawn)] : null), [planned, picking, fromPoint, stops, drawn]);
   const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
 
   const toggle = useCallback((pid) => setPicked((now) => (now.includes(pid) ? now.filter((x) => x !== pid) : [...now, pid])), []);
-  const open = useCallback((pid) => navigate(`/p/${pid}`, { replace: location.pathname.startsWith("/p/") }), []);
+  const open = useCallback((pid) => { if (pid > 0) navigate(`/p/${pid}`, { replace: location.pathname.startsWith("/p/") }); }, []);
   const onSelect = picking ? toggle : open;
 
   const locate = () => {
@@ -127,16 +129,20 @@ export default function Destination({ id, wide, selectedId }) {
   };
 
   // ── the route ──
-  const routeFrom = async (start, here) => {
-    const first = start === "me" ? here : drawn(routable.find((p) => p.id === start));
+  // `from` is where it starts: { kind: "me" }, { kind: "place", id } or { kind: "point", name, lat, lng } for somewhere searched for.
+  const makeRoute = async (from, here) => {
+    const start = from.kind === "place" ? from.id : null;
+    const first = from.kind === "place" ? drawn(routable.find((p) => p.id === start)) : from.kind === "me" ? here : from;
     const points = routable.filter((p) => p.id !== start).map((p) => { const at = drawn(p); return { id: p.id, lat: at.lat, lng: at.lng }; });
     const ids = suggestOrder(points, first);
     setMenu(null);
     stopPicking();
     setTab("todo");
-    await app.saveRoute(id, start === "me" ? { ids, here } : { ids: [start, ...ids], start });
+    await app.saveRoute(id, from.kind === "place" ? { ids: [start, ...ids], start }
+      : { ids, here: { lat: first.lat, lng: first.lng }, label: from.kind === "point" ? from.name : "" });
   };
-  const routeFromHere = () => {
+  const routeFrom = (from) => {
+    if (from.kind !== "me") return makeRoute(from);
     if (!navigator.geolocation) return app.notify("This device cannot share its location. Pick a place to start from.");
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
@@ -145,7 +151,7 @@ export default function Destination({ id, wide, selectedId }) {
         const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         if (Math.min(...routable.map((p) => km(here, drawn(p)))) > 300) return app.notify(`You are not near ${dest.name}. Pick a place to start from.`);
         setMe(here);
-        routeFrom("me", here);
+        makeRoute(from, here);
       },
       () => { setLocating(false); app.notify("Location is off or was not allowed. Pick a place to start from."); },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
@@ -154,7 +160,7 @@ export default function Destination({ id, wide, selectedId }) {
   const removeRoute = async () => {
     const old = plan;
     await app.removeRoute(id);
-    app.notify("Removed", { label: "Undo", run: () => app.saveRoute(id, old.start === "me" ? { ids: old.ids, here: old.here } : { ids: old.ids, start: old.start }) });
+    app.notify("Removed", { label: "Undo", run: () => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "" } : { ids: old.ids, start: old.start }) });
   };
   // Google Maps takes a whole route in one link. Other map apps take one destination, so they get the next stop.
   const mapsApp = mapsAppFor({ destChoice: dest?.maps_app, usual: app.user?.prefs?.maps_app, country });
@@ -184,7 +190,7 @@ export default function Destination({ id, wide, selectedId }) {
         {!p.visited && (
           <span className="d">
             {p.stop
-              ? (p.leg != null ? <span>{formatKm(p.leg, app.units)}{p.num === 1 ? " from you" : ""}</span> : p.num === 1 ? <span>Start</span> : null)
+              ? (p.leg != null ? <span>{formatKm(p.leg, app.units)}{p.num === 1 ? (plan.start === "point" ? " from start" : " from you") : ""}</span> : p.num === 1 ? <span>Start</span> : null)
               : p.dist != null && <span>{formatKm(p.dist, app.units)}</span>}
             {p.stop && /^closed$/i.test(todayHours(p).trim())
               ? <em className="shut">Closed today</em>
@@ -238,7 +244,7 @@ export default function Destination({ id, wide, selectedId }) {
   ) : planned && tab === "todo" ? (
     <div className="dest-bar route" role="toolbar" aria-label="Route">
       {mapsApp === "google"
-        ? <a className="btn add" href={routeUrl(plan.start === "me" ? stops : stops.slice(1), plan.start === "me" ? null : stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Google Maps</a>
+        ? <a className="btn add" href={routeUrl(fromPoint ? stops : stops.slice(1), plan.start === "point" ? plan.here : fromPoint ? null : stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Google Maps</a>
         : <a className="btn add" href={directionsUrl(mapsApp, stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> {MAP_NAMES[mapsApp]}</a>}
       <button className="btn ghost" onClick={removeRoute}>Remove</button>
     </div>
@@ -306,12 +312,7 @@ export default function Destination({ id, wide, selectedId }) {
           <Option icon="download" label="Download" hint="A file with every pin, for Google My Maps" href={`/api/destinations/${id}/kml`} onClick={() => setMenu(null)} />
         </Sheet>
       )}
-      {menu === "start" && (
-        <Sheet title="Start from" onClose={() => setMenu(null)}>
-          <Option icon="locate" label="My location" onClick={routeFromHere} />
-          {routable.map((p) => <Option key={p.id} icon="pin" label={p.name} onClick={() => routeFrom(p.id)} />)}
-        </Sheet>
-      )}
+      {menu === "start" && <StartSheet stops={routable} dest={dest} busy={locating} onClose={() => setMenu(null)} onRoute={routeFrom} />}
       {menu === "delete" && (
         <Sheet title={`Delete ${count(chosen.length, "place", "places")}?`} onClose={() => setMenu(null)}>
           <p className="sheet-note">{chosen.length <= 3 ? chosen.map((p) => p.name).join(", ") : `${chosen.length} places in ${dest.name}`}. Your notes on them go too. This cannot be undone.</p>
@@ -333,6 +334,80 @@ export default function Destination({ id, wide, selectedId }) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** Where a route starts: your location unless you pick a ticked place, or search for anywhere else. */
+function StartSheet({ stops, dest, busy, onClose, onRoute }) {
+  const app = useApp();
+  const [from, setFrom] = useState({ kind: "me" });
+  const [text, setText] = useState("");
+  const [found, setFound] = useState(null); // null until a search has run
+  const [status, setStatus] = useState("idle"); // idle | loading | error
+  const seq = useRef(0);
+  const term = text.trim();
+
+  // Search a moment after typing stops, to keep paid lookups low.
+  useEffect(() => {
+    if (term.length < 3) { seq.current++; setFound(null); setStatus("idle"); return undefined; }
+    const timer = setTimeout(async () => {
+      const mine = ++seq.current;
+      setStatus("loading");
+      try {
+        const res = await app.search(term, dest.lat != null ? { lat: dest.lat, lng: dest.lng } : null);
+        if (mine !== seq.current) return;
+        setFound(res.results.slice(0, 5));
+        setStatus("idle");
+      } catch (e) {
+        if (mine !== seq.current) return;
+        setFound([]);
+        setStatus("error");
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term]);
+
+  const choice = (key, icon, label, sub, value) => {
+    const on = key === (from.kind === "me" ? "me" : from.kind === "place" ? `p${from.id}` : `g${from.key}`);
+    return (
+      <button key={key} className="opt pick" role="radio" aria-checked={on} onClick={() => setFrom(value)}>
+        <span className="opt-icon"><Icon name={icon} /></span>
+        <span className="opt-text"><b>{label}</b>{sub && <small>{sub}</small>}</span>
+        <span className={`dot${on ? " on" : ""}`} aria-hidden="true" />
+      </button>
+    );
+  };
+  const searching = term.length >= 3;
+  return (
+    <Sheet title="Start from" onClose={onClose}>
+      {app.meta.google && (
+        <label className={`home-search start-search${text ? " on" : ""}`}>
+          <Icon name="search" size={18} />
+          <input type="search" value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="search" aria-label="Search for a place to start from" placeholder="Search" data-quiet="" />
+          {text && <button type="button" className="icon-btn plain" onClick={() => { setText(""); setFrom({ kind: "me" }); }} aria-label="Clear"><Icon name="x" size={16} /></button>}
+        </label>
+      )}
+      <div role="radiogroup" aria-label="Start from">
+        {searching ? (
+          <>
+            {status === "loading" && !found && <p className="status">Searching…</p>}
+            {status === "error" && <p className="status error">Search did not work. Try again.</p>}
+            {found && found.length === 0 && status !== "error" && <p className="status">Nothing found.</p>}
+            {(found || []).map((r) => choice(`g${r.google_place_id}`, "pin", r.name, [r.place_type, r.district].filter(Boolean).join(" · "),
+              { kind: "point", key: r.google_place_id, name: r.name, ...onOurMap({ lat: r.lat, lng: r.lng }, r.country) }))}
+          </>
+        ) : (
+          <>
+            {choice("me", "locate", "My location", "", { kind: "me" })}
+            {stops.map((p) => choice(`p${p.id}`, "pin", p.name, "", { kind: "place", id: p.id }))}
+          </>
+        )}
+      </div>
+      <button className="btn block route-go" disabled={busy || (searching && from.kind !== "point")} onClick={() => onRoute(from)}>
+        <Icon name="route" size={18} /> {busy ? "Locating" : "Route"}
+      </button>
+    </Sheet>
   );
 }
 
