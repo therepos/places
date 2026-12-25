@@ -192,6 +192,20 @@ export function searchSaved(text, destinations, places) {
 }
 
 /** Split a name around the first match, so the match can be highlighted. */
+// Google gives every place a category, such as "Fast Food Restaurant". A trip needs only three kinds of it.
+const FOOD = /\b(restaurant|cafe|cafeteria|coffee|bakery|patisserie|bar|pub|izakaya|brewery|winery|bistro|diner|eatery|canteen|buffet|food|hawker|meal|dessert|ice cream|gelato|tea|juice|brunch|breakfast|steak|sushi|ramen|noodle|pizza|burger|barbecue|bbq|grill|seafood|sandwich|donut|bagel|deli|kitchen|tavern)s?\b/;
+const NOT_A_SHOP = /\b(barber|salon|beauty|massage|spa|workshop|repair)\b/;
+const SHOP = /\b(store|shop|shopping|mall|market|supermarket|hypermarket|boutique|outlet|bookstore|bazaar|plaza)s?\b/;
+export const KINDS = [["food", "Food"], ["shops", "Shops"], ["leisure", "Leisure"]];
+/** "food", "shops" or "leisure" (sights, things to do, places to stay). "" when the place has no category. */
+export function kindOf(p) {
+  const type = (p.place_type || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!type) return "";
+  if (FOOD.test(type)) return "food";
+  if (!NOT_A_SHOP.test(type) && SHOP.test(type)) return "shops";
+  return "leisure";
+}
+
 /** Whether a saved place matches what was typed: its name, kind, area, address or your notes. */
 export function placeMatches(p, text) {
   const q = text.trim().toLowerCase();
