@@ -3,6 +3,7 @@ import { useApp } from "../store.jsx";
 import { api } from "../api.js";
 import { Link, goBack } from "../router.jsx";
 import Icon from "../components/Icon.jsx";
+import { GUIDE_URL } from "../util.js";
 import Sheet from "../components/Sheet.jsx";
 
 export function Segmented({ value, options, onChange, label }) {
@@ -180,25 +181,7 @@ export default function Settings() {
               </div>
             </form>
           )}
-          <details className="guide">
-            <summary>How to get a key, and what it costs</summary>
-            <ol>
-              <li>Open console.cloud.google.com and create a project. Google asks for a billing account.</li>
-              <li>Under APIs and Services, enable <b>Places API (New)</b>.</li>
-              <li>Under Credentials, create an API key. Restrict it to Places API (New) only.</li>
-              <li>Under Billing, set a budget alert. Personal use normally stays inside Google’s free monthly allowance.</li>
-            </ol>
-            <p className="hint">Your key is tested once, stored encrypted, and never shown again, not to you and not to the admin in the app. Whoever runs this server could still read it from the machine, which is why step 3 matters.</p>
-          </details>
-        </div>
-      </section>
-
-      <section>
-        <h2 className="label">Saving from other apps</h2>
-        <div className="card text">
-          <p><b>Android phone.</b> Open this site in Chrome or Samsung Internet, choose “Install app” or “Add to Home screen”. Places then appears when you tap Share in Instagram, TikTok, Maps, your gallery and other apps.</p>
-          <p><b>iPad.</b> Copy the link, open Places, tap Add, then Paste. Add Places to the Home Screen from Safari’s share menu for a full-screen app.</p>
-          <p><b>Laptop.</b> Paste a link into the box at the top of the page.</p>
+          <p className="hint">Stored encrypted and never shown again. <a href={`${GUIDE_URL}#get-a-google-key`} target="_blank" rel="noopener noreferrer">How to get a key, and what it costs</a></p>
         </div>
       </section>
 
@@ -213,7 +196,13 @@ export default function Settings() {
           if (res) app.notify(`Restored ${res.imported} ${res.imported === 1 ? "place" : "places"}${res.inbox ? ` and ${res.inbox} inbox ${res.inbox === 1 ? "item" : "items"}` : ""}${res.skipped ? `, skipped ${res.skipped} already here` : ""}`);
         }} />
         <button className="card link" onClick={() => file.current.click()}><span><Icon name="upload" /> Restore from a backup</span><Icon name="chevron" size={16} /></button>
-        <p className="hint">Restoring adds places you do not have yet. Nothing is overwritten. Screenshots in the inbox are not part of a backup.</p>
+        <p className="hint">Restoring adds places you do not have yet. Nothing is overwritten.</p>
+      </section>
+
+      <section>
+        <h2 className="label">Help</h2>
+        <a className="card link" href={`${GUIDE_URL}#guide`} target="_blank" rel="noopener noreferrer"><span><Icon name="external" /> How to use Places</span><Icon name="chevron" size={16} /></a>
+        <p className="hint">Installing, sharing from other apps, getting a Google key. Opens the guide on GitHub.</p>
       </section>
 
       <section>

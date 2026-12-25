@@ -224,3 +224,6 @@ export function inMainlandChina(country) {
 export function mapsAppFor({ destChoice, usual, country }) {
   return destChoice || usual || (inMainlandChina(country) ? "amap" : "google");
 }
+
+/** Where the how-to notes live, so the screens can stay short. */
+export const GUIDE_URL = "https://github.com/therepos/places";
