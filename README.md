@@ -61,7 +61,8 @@ Directions open in Amap for places in mainland China and in Google Maps everywhe
 In a destination, hold a place, or open the three-dot menu and tap **Select**. Tick the places you want. The bar at the bottom then offers:
 
 - **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. The route is saved with the destination and shows on all your devices until you tap **Clear**. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
-- **Visited.** Marks the ticked places as visited.
+- **Visited.** Marks the ticked places as visited. It reads **To visit** when all of them already are.
+- **Favorite.** Stars the ticked places. It reads **Unfavorite** when all of them already are.
 - **Move.** Sends them to another destination, or a new one. Moving every place out merges the two destinations.
 - **Delete.** Asks once, then removes them.
 
@@ -69,15 +70,30 @@ Distances are straight lines, so the real walk is somewhat longer.
 
 ### Find a place, and notes
 
-A destination with more than twelve places gets a search field above its list. It looks through each place's name, kind, area, address and your notes, and narrows the map as well. Places ticked while searching stay ticked when the search is cleared.
+Every destination has a search field above its list. It looks through each place's name, category, area, address and your notes, and narrows the map as well. Places ticked while searching stay ticked when the search is cleared.
 
-The kind, such as "Cafe", comes from Google. Words of your own go in a place's **Notes**: open the place and tap Notes, or tap what you wrote to change it. A note like "coffee" or "bring visitors" makes the place findable by those words.
+The button beside it filters the list. Pick one:
+
+- **Food, Shops or Leisure.** Places sorts each place into one of the three from Google's category, such as "Cafe". Leisure holds sights, things to do and places to stay. A place saved without a Google key has no category, so it shows under All only.
+- **Favorites** or **Visited.**
+
+While a filter is on, the button is dark and the field searches within it, as in "Search Food".
+
+Words of your own go in a place's **Notes**: open the place and tap Notes, or tap what you wrote to change it. A note like "coffee" or "bring visitors" makes the place findable by those words.
 
 On a phone, the back button closes whatever is open first: a sheet, then selecting, then the screen.
 
 ### Visited and favorites
 
-Tap a place's number once you have been there. It moves to the Visited tab, and drops off a route if it was on one. Tap the star on a visited place to make it a favorite. Favorites are listed first in the Visited tab, which makes it the list to open when someone asks where to go.
+A destination is one list. Places still to visit come first, numbered. Visited ones follow in grey, favorites first.
+
+The circle at the left of a place shows where it stands, and tapping it changes that:
+
+- **A number.** Tap it once you have been there. The place moves down to Visited, and drops off a route if it was on one. The message that follows offers a star to make it a favorite.
+- **A tick.** Visited. Tap it to put the place back among those to visit.
+- **A star.** A favorite. Tap it to make it an ordinary visited place again.
+
+The star beside a place's name, on its own page, also makes it a favorite. To see only your favorites, such as when someone asks where to go, use the filter.
 
 ### Backup
 

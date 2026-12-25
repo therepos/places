@@ -303,7 +303,7 @@ def delete_place(place_id: int, user=Depends(current_user)):
 
 class Bulk(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=500)
-    action: str = Field(pattern="^(visited|unvisited|delete|move)$")
+    action: str = Field(pattern="^(visited|unvisited|favorite|unfavorite|delete|move)$")
     # For "move": an existing destination, or the name of a new one.
     destination_id: Optional[int] = None
     destination_name: str = Field(default="", max_length=80)
@@ -340,6 +340,9 @@ def bulk(body: Bulk, user=Depends(current_user)):
             conn.execute(f"UPDATE places SET destination_id=?, dest_manual=1 WHERE id IN ({marks})", (target, *ids))
             left.discard(target)
             out["destination"] = dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (target,)).fetchone())
+        elif body.action in ("favorite", "unfavorite"):
+            conn.execute(f"UPDATE places SET favorite=? WHERE id IN ({marks})", (1 if body.action == "favorite" else 0, *ids))
+            left = set()
         else:
             on = body.action == "visited"
             conn.execute(f"UPDATE places SET visited=?, visited_at=? WHERE id IN ({marks})",

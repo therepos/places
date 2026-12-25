@@ -568,3 +568,14 @@ def test_several_places_can_be_moved_to_another_destination(alice, bob):
     # An existing name is reused, not duplicated.
     again = alice.post("/api/places/bulk", json={"ids": ids[:1], "action": "move", "destination_name": "sentosa"}).json()
     assert again["destination"]["id"] == r["destination"]["id"]
+
+
+def test_several_places_can_be_made_favorites(alice, bob):
+    ids = [alice.post("/api/places", json={"name": f"Stop {i}", "destination_name": "Singapore"}).json()["place"]["id"] for i in range(3)]
+    theirs = bob.post("/api/places", json={"name": "Bob's", "destination_name": "Osaka"}).json()["place"]["id"]
+    assert alice.post("/api/places/bulk", json={"ids": ids[:2] + [theirs], "action": "favorite"}).json() == {"changed": 2}
+    stars = {p["id"]: p["favorite"] for p in alice.get("/api/state").json()["places"]}
+    assert stars == {ids[0]: True, ids[1]: True, ids[2]: False}
+    assert bob.get("/api/state").json()["places"][0]["favorite"] is False
+    assert alice.post("/api/places/bulk", json={"ids": ids, "action": "unfavorite"}).json() == {"changed": 3}
+    assert not any(p["favorite"] for p in alice.get("/api/state").json()["places"])
