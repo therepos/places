@@ -8,6 +8,8 @@ Save places you come across. Open a destination when you travel.
 
 A destination is yours: a name, a centre and a radius. A new place joins the nearest destination that covers it, or starts a new one. Google's idea of a "city" is only used as a naming suggestion.
 
+Directions open in Amap for places in mainland China, where Google Maps does not work well, and in Google Maps everywhere else. You can choose another app for one destination or for all of them.
+
 The home screen lists destinations under their country. Once the list is long, a search box finds any destination or place you saved, and the destination you used last sits at the top.
 
 Self-hosted. One Docker container, one SQLite file.
