@@ -64,7 +64,8 @@ export default function Find({ itemId, q = "", link = "" }) {
     app.resolveLink(mapsLink).then((res) => {
       if (!live || res.kind !== "maps") return;
       const name = nameFromLink(res.name, item?.title);
-      setPin({ ...res, name });
+      // A link that names the place by its street address still tells us the country.
+      setPin({ ...res, name, address: res.name.includes(",") ? res.name : "" });
       if (res.name) {
         setQuery(name);
         const near = res.lat != null ? { lat: res.lat, lng: res.lng }
@@ -96,7 +97,11 @@ export default function Find({ itemId, q = "", link = "" }) {
     const destName = res.destination?.name || "your places";
     if (res.duplicate) app.notify(`${name} is already saved`);
     else app.notify(`Saved to ${destName}`, { label: "View", run: () => navigate(`/p/${res.place.id}`) });
-    if (item) {
+    if (item && isMapsLink(item.url)) {
+      // A Maps link is one place, so there is nothing left in this inbox item to sort.
+      app.updateInbox(item.id, { done: true });
+      navigate(`/p/${res.place.id}`, { replace: true });
+    } else if (item) {
       setAdded((a) => [...a, { id: res.place.id, name: res.place.name }]);
       setResults(null); setQuery(""); setStatus("idle"); setPin(null);
     } else navigate(`/p/${res.place.id}`, { replace: true });
@@ -109,23 +114,24 @@ export default function Find({ itemId, q = "", link = "" }) {
   const savePin = async () => {
     const name = (query.trim() || pin.name || "").trim();
     if (!name) return input.current?.focus();
+    if (!pin.joins?.id) return setManual(true); // a new destination needs a name from you, not the place's name
     setSaving("pin");
-    finish(await app.savePlace({ name, lat: pin.lat, lng: pin.lng, google_maps_url: mapsLink, ...source,
+    finish(await app.savePlace({ name, lat: pin.lat, lng: pin.lng, google_maps_url: mapsLink, address: pin.address || "", ...source,
       destination_name: pin.joins?.id ? "" : name }), name);
   };
 
   // Links shared from the Google Maps phone app say roughly where a place is, but not exactly.
   const rough = pin && pin.lat == null && pin.near_lat != null;
   const showRough = rough && (!app.meta.google || status === "error" || (status === "done" && !results?.length));
-  const linkInfo = rough
-    ? { url: mapsLink, near_lat: pin.near_lat, near_lng: pin.near_lng, guess: pin.joins?.name || "", preferNew: !pin.joins?.id }
+  const linkInfo = rough || pin?.lat != null
+    ? { url: mapsLink, lat: pin.lat, lng: pin.lng, near_lat: pin.near_lat, near_lng: pin.near_lng, address: pin.address || "", guess: pin.joins?.name || "", preferNew: !pin.joins?.id }
     : null;
   const saveRough = async () => {
     const name = (query.trim() || pin.name || "").trim();
     if (!name) return input.current?.focus();
     if (!pin.joins?.id) return setManual(true); // a new destination needs a name from you
     setSaving("pin");
-    finish(await app.savePlace({ name, google_maps_url: mapsLink, near_lat: pin.near_lat, near_lng: pin.near_lng, ...source }), name);
+    finish(await app.savePlace({ name, google_maps_url: mapsLink, near_lat: pin.near_lat, near_lng: pin.near_lng, address: pin.address || "", ...source }), name);
   };
 
   if (itemId && !item) {
@@ -172,7 +178,7 @@ export default function Find({ itemId, q = "", link = "" }) {
             <span className="t">
               <b>{query.trim() || pin.name || "Pinned location"}</b>
               <span className="sub">Exact position from Google Maps</span>
-              <Joins joins={pin.joins} fallback={query.trim() || pin.name} />
+              <Joins joins={pin.joins} />
             </span>
             <button className="pill" onClick={savePin} disabled={saving === "pin"}>{saving === "pin" ? "Saving" : "Save"}</button>
           </div>
@@ -259,7 +265,7 @@ function Joins({ joins, fallback }) {
   const { units } = useApp();
   if (!joins) return null;
   if (joins.id) return <span className="joins"><Icon name="check" size={12} /> Joins {joins.name}{joins.km != null && ` · ${formatKm(joins.km, units)} from centre`}</span>;
-  return <span className="joins new"><Icon name="plus" size={12} /> New destination: {joins.name || fallback}</span>;
+  return <span className="joins new"><Icon name="plus" size={12} /> {joins.name || fallback ? `New destination: ${joins.name || fallback}` : "New destination, you name it"}</span>;
 }
 
 function Manual({ name, source, link, onClose, onSaved }) {
@@ -276,12 +282,15 @@ function Manual({ name, source, link, onClose, onSaved }) {
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
         const body = { name: form.name.trim(), ...source };
-        if (link) Object.assign(body, { google_maps_url: link.url, near_lat: link.near_lat, near_lng: link.near_lng });
+        if (link) Object.assign(body, { google_maps_url: link.url, near_lat: link.near_lat, near_lng: link.near_lng, address: link.address });
+        if (link?.lat != null) Object.assign(body, { lat: link.lat, lng: link.lng });
         if (form.dest === "new") body.destination_name = form.fresh.trim();
         else body.destination_id = Number(form.dest);
         onSaved(await app.savePlace(body));
       }}>
-        <p className="sheet-note">{link
+        <p className="sheet-note">{link?.lat != null
+          ? "It is saved with the exact position from your link."
+          : link
           ? "It is saved without a map pin. Directions will open your Google Maps link."
           : "It is saved by name only, with no map position, hours or photos."}</p>
         <label>Name<input value={form.name} onChange={set("name")} required maxLength={200} /></label>

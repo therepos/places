@@ -270,6 +270,23 @@ def guess_area_name(text):
     return ""
 
 
+COUNTRY_ALIASES = {"uk": "United Kingdom", "usa": "United States", "us": "United States", "uae": "United Arab Emirates"}
+
+
+def country_from_address(address):
+    """The country at the end of a full street address, or "" when the text is not clearly one.
+
+    Used for places filed without a Google lookup, where the address in a Maps link is all there is.
+    """
+    parts = [p.strip() for p in (address or "").split(",") if p.strip()]
+    if len(parts) < 3:  # "LaPasta, Orchard Towers" is a name, not an address
+        return ""
+    tail = " ".join(w for w in parts[-1].split() if not any(ch.isdigit() for ch in w)).strip()
+    if not 2 <= len(tail) <= 40 or not all(ch.isalpha() or ch in " .'-" for ch in tail):
+        return ""
+    return COUNTRY_ALIASES.get(tail.lower(), tail)
+
+
 def parse_maps_url(url):
     """Pull a name and coordinates out of a full Google Maps URL.
 

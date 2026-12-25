@@ -19,6 +19,7 @@ Record interesting places in a hurry, then see them by destination when planning
 - **Inbox item**: something captured fast. A link, some text or an image, plus optional words from the user. Unresolved.
 - **Place**: a real place. Usually from Google, sometimes just a name. Carries the user's note and the source link.
 - **Destination**: owned by the user. Name, centre, radius (default 40 km). A located place joins the nearest destination whose radius covers it; otherwise a new destination is created, named from a hint (`gplaces.destination_hint`). Membership is stored on the place, so later edits to a destination never silently move places.
+- **Country**: a heading on the home screen, not a level in the model. A destination's country is what the user set on it, else the most common country among its places (`util.countryOf`). Places get a country from Google, or from the end of the address in a Maps link (`gplaces.country_from_address`).
 
 ## Rules that must keep holding
 1. Every `/api` data route depends on `auth.current_user` and filters by `user_id`. `tests/test_security.py` walks the route table to enforce this.

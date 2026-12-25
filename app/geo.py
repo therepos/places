@@ -35,7 +35,7 @@ def preview(conn, user_id, lat, lng, name_hint):
     d, km = nearest(conn, user_id, lat, lng)
     if d:
         return {"id": d["id"], "name": d["name"], "km": round(km, 1)}
-    return {"id": None, "name": name_hint or "New destination", "km": None}
+    return {"id": None, "name": name_hint or "", "km": None}  # no name: the screen asks for one
 
 
 def create_destination(conn, user_id, name, lat=None, lng=None, radius_km=None):

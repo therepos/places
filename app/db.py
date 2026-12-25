@@ -135,6 +135,8 @@ def init_db():
         inbox_cols = _columns(conn, "inbox")
         if "client_key" not in inbox_cols:
             conn.execute("ALTER TABLE inbox ADD COLUMN client_key TEXT DEFAULT ''")
+        if "country" not in _columns(conn, "destinations"):  # set by hand; otherwise taken from its places
+            conn.execute("ALTER TABLE destinations ADD COLUMN country TEXT DEFAULT ''")
         if "image_size" not in inbox_cols:
             conn.execute("ALTER TABLE inbox ADD COLUMN image_size INTEGER DEFAULT 0")
             for row in conn.execute("SELECT id, image FROM inbox WHERE image!=''").fetchall():
