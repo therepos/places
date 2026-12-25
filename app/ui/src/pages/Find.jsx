@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate } from "../router.jsx";
-import { formatKm, isMapsLink, safeUrl, sourceName, tint } from "../util.js";
+import { formatKm, isMapsLink, safeUrl, sourceName, tint, nameFromLink } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import Sheet from "../components/Sheet.jsx";
 import { ItemThumb, itemTitle } from "./Inbox.jsx";
@@ -63,9 +63,10 @@ export default function Find({ itemId, q = "", link = "" }) {
     let live = true;
     app.resolveLink(mapsLink).then((res) => {
       if (!live || res.kind !== "maps") return;
-      setPin(res);
+      const name = nameFromLink(res.name, item?.title);
+      setPin({ ...res, name });
       if (res.name) {
-        setQuery(res.name);
+        setQuery(name);
         const near = res.lat != null ? { lat: res.lat, lng: res.lng }
           : res.near_lat != null ? { lat: res.near_lat, lng: res.near_lng } : null;
         if (app.meta.google) run(res.name, near);

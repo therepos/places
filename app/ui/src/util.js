@@ -141,3 +141,12 @@ export function directionsUrl(app, place) {
   if (at) return `https://www.google.com/maps/dir/?api=1&destination=${at}`;
   return safeUrl(place.google_maps_url) || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`;
 }
+
+/** A phone Maps link often names a place by its full address ("400 Orchard Rd, #04-02 LaPasta, ...").
+ *  When the shared post already gave the short name and the address contains it, use the short name. */
+export function nameFromLink(linkName, sharedTitle) {
+  const full = (linkName || "").trim();
+  const short = (sharedTitle || "").split(" \u00b7 ")[0].trim();
+  if (short.length >= 2 && short.length < full.length && full.toLowerCase().includes(short.toLowerCase())) return short;
+  return full;
+}
