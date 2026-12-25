@@ -1,6 +1,6 @@
 {
-  "name": "Travel",
-  "short_name": "Travel",
+  "name": "Places",
+  "short_name": "Places",
   "description": "Save places you come across. Open a destination when you travel.",
   "id": "/",
   "start_url": "/",

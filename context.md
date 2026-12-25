@@ -1,4 +1,4 @@
-# Travel: working notes for contributors and coding agents
+# Places: working notes for contributors and coding agents
 
 ## Purpose
 Record interesting places in a hurry, then see them by destination when planning or travelling. Not a trip planner, not a review site.

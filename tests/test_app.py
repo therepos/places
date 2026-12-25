@@ -416,3 +416,28 @@ def test_a_new_destination_is_never_named_after_the_place_in_the_link(alice):
     link = "https://www.google.com/maps/place/Tsutaya+Books/@31.2139,121.427,17z/data=!3d31.2139!4d121.4270"
     r = alice.post("/api/resolve-link", json={"url": link}).json()
     assert r["name"] == "Tsutaya Books" and r["joins"] == {"id": None, "name": "", "km": None}
+
+
+# ── the rename from Travel to Places ──────────────────────────────────────
+def test_the_old_database_file_is_carried_over_once(tmp_path, monkeypatch):
+    import sqlite3
+    import db
+    old, new = tmp_path / "travel.db", tmp_path / "places.db"
+    conn = sqlite3.connect(old); conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE keep (v TEXT)"); conn.execute("INSERT INTO keep VALUES ('mine')"); conn.commit()
+    (tmp_path / "travel.db-wal").touch()  # as left behind by an unclean stop
+    conn.close()
+    monkeypatch.setenv("DB_PATH", str(new))
+    assert db.adopt_old_database() is True
+    assert new.exists() and not old.exists() and not (tmp_path / "travel.db-wal").exists()
+    assert sqlite3.connect(new).execute("SELECT v FROM keep").fetchone()[0] == "mine"
+    assert db.adopt_old_database() is False  # nothing left to carry over
+
+    # A database that is already there is never replaced.
+    sqlite3.connect(old).execute("CREATE TABLE stray (v TEXT)")
+    assert db.adopt_old_database() is False and old.exists()
+    assert sqlite3.connect(new).execute("SELECT v FROM keep").fetchone()[0] == "mine"
+
+    # Someone who chose their own file name is left alone.
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "custom.db"))
+    assert db.adopt_old_database() is False and not (tmp_path / "custom.db").exists()

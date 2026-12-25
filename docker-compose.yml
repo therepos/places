@@ -1,9 +1,9 @@
-# Sample stack. The owner's live stack is travel-compose.yml in therepos/docker.
+# Sample stack. The owner's live stack is places-compose.yml in therepos/docker.
 services:
-  travel:
-    image: ghcr.io/therepos/travel:latest
+  places:
+    image: ghcr.io/therepos/places:latest
     pull_policy: always
-    container_name: travel
+    container_name: places
     restart: unless-stopped
     ports:
       - "3610:8000"
@@ -13,7 +13,7 @@ services:
       # Optional Google lookup for the admin. Everyone else adds their own key in Settings.
       - GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY:-}
       # Optional email, for password reset and open sign-up. Same names as Vaultwarden.
-      - DOMAIN=${TRAVEL_DOMAIN:-}
+      - DOMAIN=${PLACES_DOMAIN:-}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-}
       - SMTP_FROM=${SMTP_FROM:-}

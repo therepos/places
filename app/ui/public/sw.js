@@ -1,9 +1,9 @@
-/* Travel service worker.
+/* Places service worker.
    1. Receives shares from other apps and queues them, so capture works offline.
    2. Keeps the app shell and photos available without a connection.
    API data is never cached here; the app keeps its own copy of your places. */
-const SHELL = "travel-shell-v1";
-const PHOTOS = "travel-photos-v1";
+const SHELL = "places-shell-v1";
+const PHOTOS = "places-photos-v1";
 const KEEP = [SHELL, PHOTOS];
 
 self.addEventListener("install", (event) => {
@@ -19,7 +19,7 @@ self.addEventListener("activate", (event) => {
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("travel", 1);
+    const req = indexedDB.open("places", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("outbox", { keyPath: "id", autoIncrement: true });
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

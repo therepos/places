@@ -11,7 +11,20 @@ import geo
 
 
 def db_path():
-    return os.environ.get("DB_PATH", "/data/travel.db")
+    return os.environ.get("DB_PATH", "/data/places.db")
+
+
+def adopt_old_database():
+    """The app used to be called Travel and kept its data in travel.db. Carry that file over, once."""
+    new = Path(db_path())
+    old = new.with_name("travel.db")
+    if new.name != "places.db" or new.exists() or not old.exists():
+        return False
+    for suffix in ("", "-wal", "-shm"):  # the write-ahead files belong to the database and must move with it
+        part = Path(str(old) + suffix)
+        if part.exists():
+            part.rename(str(new) + suffix)
+    return True
 
 
 def data_dir():
@@ -87,6 +100,7 @@ def _tables(conn):
 
 def init_db():
     Path(db_path()).parent.mkdir(parents=True, exist_ok=True)
+    adopt_old_database()
     with db() as conn:
         conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
         conn.execute(

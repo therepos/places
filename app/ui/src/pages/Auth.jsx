@@ -73,7 +73,7 @@ export default function Auth({ path }) {
   return (
     <main className="auth">
       <form onSubmit={submit} className="auth-card">
-        <h1 className="wordmark big"><Icon name="pinFill" size={34} />Travel</h1>
+        <h1 className="wordmark big"><Icon name="pinFill" size={34} />Places</h1>
         <p className="lede">{lede}</p>
         {note && <p className="notice" role="status"><Icon name="check" size={16} /><span>{note}</span></p>}
         {app.offline && <p className="error" role="alert">You are offline. Connect to continue.</p>}

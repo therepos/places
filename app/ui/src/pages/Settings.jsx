@@ -196,8 +196,8 @@ export default function Settings() {
       <section>
         <h2 className="label">Saving from other apps</h2>
         <div className="card text">
-          <p><b>Android phone.</b> Open this site in Chrome or Samsung Internet, choose “Install app” or “Add to Home screen”. Travel then appears when you tap Share in Instagram, TikTok, Maps, your gallery and other apps.</p>
-          <p><b>iPad.</b> Copy the link, open Travel, tap Add, then Paste. Add Travel to the Home Screen from Safari’s share menu for a full-screen app.</p>
+          <p><b>Android phone.</b> Open this site in Chrome or Samsung Internet, choose “Install app” or “Add to Home screen”. Places then appears when you tap Share in Instagram, TikTok, Maps, your gallery and other apps.</p>
+          <p><b>iPad.</b> Copy the link, open Places, tap Add, then Paste. Add Places to the Home Screen from Safari’s share menu for a full-screen app.</p>
           <p><b>Laptop.</b> Paste a link into the box at the top of the page.</p>
         </div>
       </section>

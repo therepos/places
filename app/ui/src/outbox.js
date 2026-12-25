@@ -1,7 +1,7 @@
 // Captures waiting to reach the server. Shared with the service worker (public/sw.js).
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("travel", 1);
+    const req = indexedDB.open("places", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("outbox", { keyPath: "id", autoIncrement: true });
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

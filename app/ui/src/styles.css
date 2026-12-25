@@ -1,4 +1,4 @@
-/* Travel design tokens and styles. One file, no inline styles in components.
+/* Places design tokens and styles. One file, no inline styles in components.
    Visual language shared with Dockby: Roboto, neutral greys, one amber accent,
    hairline cards with 16px corners, pill-shaped controls. Dark follows the device. */
 :root {

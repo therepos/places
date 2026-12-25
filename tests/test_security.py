@@ -41,7 +41,7 @@ def test_cannot_read_files_outside_the_site(anon, path):
 
 
 def test_database_is_not_downloadable(alice, app_env):
-    db_file = app_env / "data" / "travel.db"
+    db_file = app_env / "data" / "places.db"
     assert db_file.is_file()
     for path in (f"/..%2f..%2f..%2f..%2f..%2f..%2f..%2f{db_file}", f"/{db_file}", f"//{db_file}"):
         r = alice.get(path)

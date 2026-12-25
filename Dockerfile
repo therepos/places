@@ -12,10 +12,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app/*.py ./
 COPY --from=ui /build/dist ./ui/dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN useradd --system --uid 10001 --no-create-home travel \
-    && mkdir -p /data && chown travel:travel /data \
+RUN useradd --system --uid 10001 --no-create-home places \
+    && mkdir -p /data && chown places:places /data \
     && chmod +x /usr/local/bin/docker-entrypoint.sh
-ENV DB_PATH=/data/travel.db \
+ENV DB_PATH=/data/places.db \
     STATIC_DIR=/app/ui/dist \
     PYTHONDONTWRITEBYTECODE=1 \
     GOOGLE_PLACES_API_KEY=""

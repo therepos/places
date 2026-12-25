@@ -84,8 +84,8 @@ export default function Share({ query }) {
     return (
       <main className="share">
         <h1>Nothing to save</h1>
-        <p>Share a link, some text or an image to Travel from another app.</p>
-        <button className="btn block" onClick={() => navigate("/", { replace: true })}>Open Travel</button>
+        <p>Share a link, some text or an image to Places from another app.</p>
+        <button className="btn block" onClick={() => navigate("/", { replace: true })}>Open Places</button>
       </main>
     );
   }

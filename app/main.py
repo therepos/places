@@ -1,4 +1,4 @@
-"""Travel: capture places in a hurry, sort them later, open a destination when you go."""
+"""Places: capture places in a hurry, sort them later, open a destination when you go."""
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Travel", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Places", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(places.router)

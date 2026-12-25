@@ -71,7 +71,7 @@ def test_open_signup_needs_email_and_confirmation(alice, outbox):
         assert c.post("/api/auth/register", json=NEW).status_code == 400  # no email given
         r = c.post("/api/auth/register", json={**NEW, "email": "Carol@Example.test"})
         assert r.json() == {"user": None, "verify": True} and "session" not in c.cookies
-        assert outbox[-1]["to"] == "carol@example.test" and "https://travel.example.test/verify#token=" in outbox[-1]["body"]
+        assert outbox[-1]["to"] == "carol@example.test" and "https://places.example.test/verify#token=" in outbox[-1]["body"]
 
         blocked = c.post("/api/auth/login", json=NEW)
         assert blocked.status_code == 403 and "Confirm your email" in blocked.json()["detail"]
@@ -110,7 +110,7 @@ def test_forgotten_password_by_email(alice, bob, outbox):
         unknown = c.post("/api/auth/forgot", json={"email": "nobody@example.test"})
         assert known.json() == unknown.json() == {"ok": True} and len(outbox) == 1
         token = token_in(outbox[0])
-        assert "https://travel.example.test/reset#token=" in outbox[0]["body"]
+        assert "https://places.example.test/reset#token=" in outbox[0]["body"]
 
         assert c.post("/api/auth/reset", json={"token": token, "new_password": "short"}).status_code == 422
         assert c.post("/api/auth/reset", json={"token": token, "new_password": "bob-new-pass-1"}).status_code == 200
@@ -124,7 +124,7 @@ def test_reset_links_are_built_from_the_configured_address_not_the_request(bob, 
     confirm_email(bob, outbox, "bob@example.test", "bob-pass-12")
     with make_client() as c:
         c.post("/api/auth/forgot", json={"email": "bob@example.test"}, headers={"Host": "evil.example", "X-Forwarded-Host": "evil.example"})
-    assert "evil.example" not in outbox[0]["body"] and "https://travel.example.test/reset" in outbox[0]["body"]
+    assert "evil.example" not in outbox[0]["body"] and "https://places.example.test/reset" in outbox[0]["body"]
 
 
 def test_forgot_without_email_configured_says_so(anon):
@@ -262,7 +262,7 @@ def test_admin_email_test(alice, outbox):
     alice.patch("/api/auth/profile", json={"email": "alice@example.test", "password": "alice-pass-1"})
     outbox.clear()
     assert alice.post("/api/admin/test-email").json() == {"ok": True, "sent_to": "alice@example.test"}
-    assert outbox[0]["subject"] == "Travel email test"
+    assert outbox[0]["subject"] == "Places email test"
 
 
 def test_signup_is_throttled(alice, outbox):

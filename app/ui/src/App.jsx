@@ -38,7 +38,7 @@ class ErrorBoundary extends Component {
       <div className="empty" role="alert">
         <h1>Something went wrong</h1>
         <p>This screen could not be shown. Your places are safe.</p>
-        <button className="btn" onClick={() => location.assign("/")}>Reload Travel</button>
+        <button className="btn" onClick={() => location.assign("/")}>Reload Places</button>
       </div>
     );
   }
@@ -60,7 +60,7 @@ function Root() {
   const wide = useWide();
 
   if (app.boot === "loading") {
-    return <div className="splash" role="status"><span className="wordmark"><Icon name="pinFill" size={22} />Travel</span></div>;
+    return <div className="splash" role="status"><span className="wordmark"><Icon name="pinFill" size={22} />Places</span></div>;
   }
   // A reset link must work whether or not someone is signed in on this device.
   if (!app.user || path === "/reset") return <><Auth path={path} query={query} /><Toast /></>;
@@ -145,7 +145,7 @@ function TopBar() {
   const [text, setText] = useState("");
   return (
     <header className="topbar">
-      <Link to="/" className="wordmark" aria-label="Travel, home"><Icon name="pinFill" size={22} />Travel</Link>
+      <Link to="/" className="wordmark" aria-label="Places, home"><Icon name="pinFill" size={22} />Places</Link>
       <form className="quick" role="search" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { quickAdd(app, text); setText(""); } }}>
         <Icon name="search" />
         <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Search your places, or paste a link to save it"

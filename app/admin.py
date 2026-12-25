@@ -140,8 +140,8 @@ async def test_email(admin=Depends(auth.require_admin)):
     if not admin["email"]:
         raise HTTPException(400, "Add your own email address in Settings first.")
     try:
-        await run_in_threadpool(mailer.send, admin["email"], "Travel email test",
-                                "Email from Travel is working.\n\nPassword reset and confirmation links will arrive like this.")
+        await run_in_threadpool(mailer.send, admin["email"], "Places email test",
+                                "Email from Places is working.\n\nPassword reset and confirmation links will arrive like this.")
     except Exception as e:
         raise HTTPException(502, f"The mail server refused it: {type(e).__name__}")
     return {"ok": True, "sent_to": admin["email"]}

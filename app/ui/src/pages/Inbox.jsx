@@ -45,7 +45,7 @@ export default function Inbox() {
       {data.inbox.length === 0 ? (
         <div className="empty">
           <h2>Inbox is clear</h2>
-          <p>Share a post, link or screenshot to Travel from any app. It waits here until you turn it into a place.</p>
+          <p>Share a post, link or screenshot to Places from any app. It waits here until you turn it into a place.</p>
           <Link className="btn" to="/add"><Icon name="plus" /> Add something</Link>
         </div>
       ) : (
