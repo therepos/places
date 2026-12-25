@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "app"))
 
 # main.py reads STATIC_DIR at import time, so build a tiny fake frontend first.
-_TMP = Path(tempfile.mkdtemp(prefix="travel-test-"))
+_TMP = Path(tempfile.mkdtemp(prefix="places-test-"))
 STATIC = _TMP / "site" / "dist"
 (STATIC / "assets").mkdir(parents=True)
 (STATIC / "index.html").write_text("<!doctype html><title>Places</title>INDEX")
@@ -96,7 +96,7 @@ def fake_google(monkeypatch):
 
 @pytest.fixture
 def app_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("DB_PATH", str(tmp_path / "data" / "travel.db"))
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "data" / "places.db"))
     monkeypatch.delenv("DATA_DIR", raising=False)
     auth._HITS.clear()
     return tmp_path
@@ -107,8 +107,8 @@ def outbox(monkeypatch):
     """Turns email on and collects what would have been sent."""
     sent = []
     monkeypatch.setenv("SMTP_HOST", "smtp.example.test")
-    monkeypatch.setenv("SMTP_FROM", "travel@example.test")
-    monkeypatch.setenv("DOMAIN", "https://travel.example.test")
+    monkeypatch.setenv("SMTP_FROM", "places@example.test")
+    monkeypatch.setenv("DOMAIN", "https://places.example.test")
     monkeypatch.setattr(mailer, "send", lambda to, subject, body: sent.append({"to": to, "subject": subject, "body": body}))
     return sent
 

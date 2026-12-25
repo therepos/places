@@ -1,7 +1,7 @@
 /* Sets light or dark before the page draws, so there is no flash. Loaded as a plain
    blocking file because the content security policy forbids inline scripts. */
 (function () {
-  var KEY = "travel:theme";
+  var KEY = "places:theme";
   var mq = window.matchMedia("(prefers-color-scheme: dark)");
   function apply() {
     var choice = null;
@@ -14,7 +14,7 @@
   apply();
   if (mq.addEventListener) mq.addEventListener("change", apply); else mq.addListener(apply);
   window.addEventListener("storage", function (e) { if (e.key === KEY) apply(); });
-  window.applyTravelTheme = function (choice) {
+  window.applyPlacesTheme = function (choice) {
     try {
       if (choice === "light" || choice === "dark") localStorage.setItem(KEY, choice); else localStorage.removeItem(KEY);
     } catch (e) { /* ignore */ }

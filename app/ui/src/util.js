@@ -198,7 +198,7 @@ export function matchParts(name, text) {
   return at < 0 ? [name, "", ""] : [name.slice(0, at), name.slice(at, at + q.length), name.slice(at + q.length)];
 }
 
-const recentKey = (userId) => `travel:recent:${userId}`;
+const recentKey = (userId) => `places:recent:${userId}`;
 /** The destination this person last opened or added to, on this device. */
 export function recentDestination(userId) {
   try {

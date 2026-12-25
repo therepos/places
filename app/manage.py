@@ -1,8 +1,8 @@
 """Server-side rescue commands. Run inside the container:
 
-    docker exec travel python manage.py reset-link <username>
-    docker exec travel python manage.py make-admin <username>
-    docker exec travel python manage.py people
+    docker exec places python manage.py reset-link <username>
+    docker exec places python manage.py make-admin <username>
+    docker exec places python manage.py people
 
 For when the admin is locked out and nobody else can help.
 """
@@ -15,7 +15,7 @@ def _drop_privileges():
     """`docker exec` enters as root. Files it created in the data folder would lock the app out."""
     if os.geteuid() == 0:
         try:
-            who = pwd.getpwnam("travel")
+            who = pwd.getpwnam("places")
             os.setgid(who.pw_gid)
             os.setuid(who.pw_uid)
         except KeyError:

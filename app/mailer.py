@@ -1,6 +1,6 @@
 """Outgoing email. Uses the same setting names as Vaultwarden, so one mail account serves both.
 
-DOMAIN is the public address of this app, for example https://travel.example.com. Links in
+DOMAIN is the public address of this app, for example https://places.example.com. Links in
 emails are built from it and never from the incoming request, which a stranger could forge.
 """
 import os

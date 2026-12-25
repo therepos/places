@@ -12,8 +12,6 @@ The home screen lists destinations under their country. Once the list is long, a
 
 Self-hosted. One Docker container, one SQLite file.
 
-The app is called Places. Its repository, image, container and database file keep their earlier name, `travel`.
-
 ![Capture, sort and go on a phone](docs/screens-phone.jpg)
 
 ![Destination with map and place panel on a laptop](docs/screens-laptop.jpg)
@@ -45,7 +43,7 @@ Each person has their own account and sees only their own places, destinations a
 If the admin is locked out, run this on the server and open the link it prints:
 
 ```bash
-docker exec travel python manage.py reset-link <username>
+docker exec places python manage.py reset-link <username>
 ```
 
 ### Email (optional)
@@ -54,10 +52,10 @@ Email lets people reset a forgotten password themselves, and is required before 
 
 | Variable | Example | Purpose |
 |---|---|---|
-| `DOMAIN` | `https://travel.example.com` | Public address of the app. Links in emails are built from it |
+| `DOMAIN` | `https://places.example.com` | Public address of the app. Links in emails are built from it |
 | `SMTP_HOST` | `smtp.example.com` | Mail server |
 | `SMTP_PORT` | `587` | Defaults to 587, or 465 with `force_tls` |
-| `SMTP_FROM` | `travel@example.com` | Sender address |
+| `SMTP_FROM` | `places@example.com` | Sender address |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | | Mail account |
 | `SMTP_SECURITY` | `starttls` | `starttls`, `force_tls` or `off` |
 
@@ -104,7 +102,7 @@ Every setting is listed in `.env.example`. Copy it to `.env` next to `docker-com
 | `TRUSTED_PROXY` | empty | Address or network of your reverse proxy, comma separated. Only it is believed about a visitor's address |
 | `COOKIE_SECURE` | auto | `1` forces the Secure flag on the session cookie |
 | `MAP_TILE_URL` | OpenStreetMap | Map tile URL template |
-| `DB_PATH` | `/data/travel.db` | Database file. Uploaded images go in `uploads/` beside it |
+| `DB_PATH` | `/data/places.db` | Database file. Uploaded images go in `uploads/` beside it |
 
 ## Saving from other apps
 
@@ -125,6 +123,14 @@ Back up the data folder first. On first start the database is migrated in place:
 - Places that an old import left without an owner are given to the account, when there is exactly one account.
 
 Backups made by the previous version can be restored from Settings.
+
+### From when the app was called Travel
+
+The app, its image and its database file were renamed to Places. To move an existing server over:
+
+1. Change the image in your stack to `ghcr.io/therepos/places:latest`.
+2. Keep the same data folder mounted at `/data`. On first start `travel.db` is renamed to `places.db`, and nothing else in the folder changes.
+3. Everyone signs in again on each device, and reinstalls the app if they had it on a home screen.
 
 ## Development
 
@@ -157,7 +163,7 @@ docs/          design review and mocks that led to this version
 
 ## Data and backup
 
-Everything is in the `/data` volume: `travel.db` and `uploads/`. Copy that folder for a complete backup.
+Everything is in the `/data` volume: `places.db` and `uploads/`. Copy that folder for a complete backup.
 
 Settings has "Download a backup", a JSON file of your destinations, places and inbox text. It does not include inbox screenshots. Restoring adds what is missing and never overwrites. Each destination can also be downloaded as KML for Google My Maps.
 

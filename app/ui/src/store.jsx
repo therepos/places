@@ -13,12 +13,12 @@ const EMPTY = { destinations: [], places: [], inbox: [] };
 /** Photos and inbox images are cached for offline use. Never let them outlive the session they belong to. */
 function clearPrivateCaches() {
   try {
-    window.caches?.delete("travel-photos-v1");
+    window.caches?.delete("places-photos-v1");
   } catch { /* not available */ }
 }
-const USER_KEY = "travel:user";
-const LAST_USER_KEY = "travel:last-user"; // survives sign-out, to notice when someone else signs in here
-const stateKey = (id) => `travel:state:${id}`;
+const USER_KEY = "places:user";
+const LAST_USER_KEY = "places:last-user"; // survives sign-out, to notice when someone else signs in here
+const stateKey = (id) => `places:state:${id}`;
 
 function read(key) {
   try {
@@ -105,7 +105,7 @@ export function AppProvider({ children }) {
       try {
         const [me, config] = await Promise.all([api("/auth/me"), api("/config")]);
         setMeta({ signup: me.signup, email_enabled: me.email_enabled, tiles: config.tiles });
-        write("travel:meta", { tiles: config.tiles });
+        write("places:meta", { tiles: config.tiles });
         if (me.user) {
           setUser(me.user);
           write(USER_KEY, me.user);
@@ -120,7 +120,7 @@ export function AppProvider({ children }) {
         if (cached) {
           setUser(cached);
           setData(read(stateKey(cached.id)) || EMPTY);
-          setMeta((m) => ({ ...m, ...(read("travel:meta") || {}) }));
+          setMeta((m) => ({ ...m, ...(read("places:meta") || {}) }));
           setPending((await outbox.all()).length);
         }
         setOffline(true);
@@ -261,7 +261,7 @@ export function AppProvider({ children }) {
   // Follow the person's theme choice on this device.
   const theme = user?.prefs?.theme;
   useEffect(() => {
-    if (theme) window.applyTravelTheme?.(theme);
+    if (theme) window.applyPlacesTheme?.(theme);
   }, [theme]);
 
   const value = {
