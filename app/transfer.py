@@ -33,7 +33,7 @@ def export(user=Depends(current_user)):
     body = json.dumps({"version": 2, "exported": today(), "destinations": list(dests.values()),
                        "places": places, "inbox": inbox}, indent=2, ensure_ascii=False)
     return Response(content=body.encode("utf-8"), media_type="application/json",
-                    headers={"Content-Disposition": f'attachment; filename="travel-backup-{today()}.json"'})
+                    headers={"Content-Disposition": f'attachment; filename="places-backup-{today()}.json"'})
 
 
 # ── reading a backup: trust nothing in the file ────────────
@@ -97,7 +97,7 @@ async def import_backup(file: UploadFile = File(...), user=Depends(current_user)
         items = data["places"]
         assert isinstance(items, list)
     except Exception:
-        raise HTTPException(400, "This is not a Travel backup file")
+        raise HTTPException(400, "This is not a Places backup file")
 
     uid, added, skipped, notes, touched, created = user["id"], 0, 0, 0, set(), set()
     with db() as conn:

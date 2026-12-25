@@ -273,7 +273,7 @@ def verify_message(conn, user_id, email):
     """Prepare a confirmation email. It is sent after the database work is committed,
     so a slow mail server never holds the database."""
     raw = issue_token(conn, "verify", user_id, hours=48, email=email)
-    return (email, "Confirm your email for Travel",
+    return (email, "Confirm your email for Places",
             f"Open this link to confirm your email address:\n\n{link('/verify', raw)}\n\n"
             "The link works once and expires in 48 hours. If you did not ask for this, ignore this email.")
 
@@ -467,7 +467,7 @@ class Reset(BaseModel):
 
 def reset_message(conn, user_id, email):
     raw = issue_token(conn, "reset", user_id, hours=0.5, origin="email")
-    return (email, "Reset your Travel password",
+    return (email, "Reset your Places password",
             f"Open this link to choose a new password:\n\n{link('/reset', raw)}\n\n"
             "The link works once and expires in 30 minutes. If you did not ask for this, ignore this email.")
 

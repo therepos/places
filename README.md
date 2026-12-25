@@ -1,4 +1,4 @@
-# Travel
+# Places
 
 Save places you come across. Open a destination when you travel.
 
@@ -11,6 +11,8 @@ A destination is yours: a name, a centre and a radius. A new place joins the nea
 The home screen lists destinations under their country. Once the list is long, a search box finds any destination or place you saved, and the destination you used last sits at the top.
 
 Self-hosted. One Docker container, one SQLite file.
+
+The app is called Places. Its repository, image, container and database file keep their earlier name, `travel`.
 
 ![Capture, sort and go on a phone](docs/screens-phone.jpg)
 
@@ -106,8 +108,8 @@ Every setting is listed in `.env.example`. Copy it to `.env` next to `docker-com
 
 ## Saving from other apps
 
-- **Android.** Open the site in Chrome or Samsung Internet and choose "Install app". Travel then appears in the share sheet of Instagram, TikTok, Google Maps, your gallery and others. Shares are queued on the phone if you are offline.
-- **iPad.** Safari cannot register a web app as a share target. Copy the link, open Travel, tap Add, then Paste.
+- **Android.** Open the site in Chrome or Samsung Internet and choose "Install app". Places then appears in the share sheet of Instagram, TikTok, Google Maps, your gallery and others. Shares are queued on the phone if you are offline.
+- **iPad.** Safari cannot register a web app as a share target. Copy the link, open Places, tap Add, then Paste.
 - **Laptop.** Paste a link into the box at the top.
 
 A Google Maps link resolves straight to the place (see "Google lookup" for what a phone link gives without a key). Any other link, image or text waits in the inbox.

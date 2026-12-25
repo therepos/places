@@ -1,4 +1,4 @@
-/* Travel service worker.
+/* Places service worker.
    1. Receives shares from other apps and queues them, so capture works offline.
    2. Keeps the app shell and photos available without a connection.
    API data is never cached here; the app keeps its own copy of your places. */

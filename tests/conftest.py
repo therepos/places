@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "app"))
 _TMP = Path(tempfile.mkdtemp(prefix="travel-test-"))
 STATIC = _TMP / "site" / "dist"
 (STATIC / "assets").mkdir(parents=True)
-(STATIC / "index.html").write_text("<!doctype html><title>Travel</title>INDEX")
+(STATIC / "index.html").write_text("<!doctype html><title>Places</title>INDEX")
 (STATIC / "assets" / "app.js").write_text("console.log('app')")
 (_TMP / "site" / "secret.txt").write_text("TOP-SECRET")
 (_TMP / "secret.txt").write_text("TOP-SECRET")

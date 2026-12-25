@@ -105,9 +105,9 @@ export default function Home() {
           {data.destinations.length === 0 ? (
             <div className="empty">
               <h2>Nothing filed yet</h2>
-              <p>Share a post, a link or a screenshot to Travel and it lands in your inbox. Turn it into a place when you have a minute, and it files itself under the right destination.</p>
+              <p>Share a post, a link or a screenshot to Places and it lands in your inbox. Turn it into a place when you have a minute, and it files itself under the right destination.</p>
               <Link className="btn" to="/add"><Icon name="plus" /> Add your first place</Link>
-              <p className="hint">On Android, install this app from the browser menu to see Travel in the share sheet.</p>
+              <p className="hint">On Android, install this app from the browser menu to see Places in the share sheet.</p>
             </div>
           ) : (
             <div className="dest-groups">

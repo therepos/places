@@ -31,7 +31,7 @@ def send(to, subject, body):
         raise ValueError("SMTP_SECURITY must be starttls, force_tls or off")
     port = int(_env("SMTP_PORT") or (465 if security == "force_tls" else 587))
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = f"Travel <{sender}>", to, subject
+    msg["From"], msg["To"], msg["Subject"] = f"Places <{sender}>", to, subject
     msg["Date"], msg["Message-ID"] = formatdate(localtime=False), make_msgid(domain=sender.split("@")[-1])
     msg.set_content(body)
     context = ssl.create_default_context()

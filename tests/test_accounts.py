@@ -262,7 +262,7 @@ def test_admin_email_test(alice, outbox):
     alice.patch("/api/auth/profile", json={"email": "alice@example.test", "password": "alice-pass-1"})
     outbox.clear()
     assert alice.post("/api/admin/test-email").json() == {"ok": True, "sent_to": "alice@example.test"}
-    assert outbox[0]["subject"] == "Travel email test"
+    assert outbox[0]["subject"] == "Places email test"
 
 
 def test_signup_is_throttled(alice, outbox):
