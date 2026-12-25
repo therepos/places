@@ -73,11 +73,12 @@ export default function PlaceView({ place, panel = false, onClose }) {
         {place.local_name && <p className="local" lang="und">{place.local_name}</p>}
         <p className="kind">{[place.place_type, place.district, dest?.name].filter(Boolean).join(" · ")}</p>
 
+        {/* Notes: a quiet row when empty, and only what you wrote once there is something. Either way, tapping it opens it. */}
         {place.note || sourceUrl ? (
           <div className="why">
             {place.note
-              ? <><span className="label">Why you saved it</span><p>{place.note}</p></>
-              : <button className="text-btn" onClick={() => setSheet("edit")}>Add why you saved this</button>}
+              ? <button className="note-text" onClick={() => setSheet("edit")} aria-label={`Notes: ${place.note}`}>{place.note}</button>
+              : <button className="note-add" onClick={() => setSheet("edit")}><Icon name="notes" size={18} /><span>Notes</span><Icon name="plus" size={18} /></button>}
             {sourceUrl && (
               <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
                 <Icon name="link" size={13} /> From {sourceName(sourceUrl)} · saved {shortDate(place.saved)}
@@ -85,7 +86,7 @@ export default function PlaceView({ place, panel = false, onClose }) {
             )}
           </div>
         ) : (
-          <button className="why add" onClick={() => setSheet("edit")}><Icon name="note" size={15} /> Add why you saved this</button>
+          <button className="why add" onClick={() => setSheet("edit")}><Icon name="notes" size={18} /><span>Notes</span><Icon name="plus" size={18} /></button>
         )}
 
         <div className="actions">
@@ -192,7 +193,7 @@ function Edit({ place, onClose }) {
         e.preventDefault();
         if (await app.updatePlace(place.id, { ...form, name: form.name.trim() || place.name })) onClose();
       }}>
-        <label>Why you saved it<textarea value={form.note} onChange={set("note")} rows={3} maxLength={4000} placeholder="What to order, when to go, who told you" /></label>
+        <label>Notes<textarea value={form.note} onChange={set("note")} rows={3} maxLength={4000} placeholder="What to order, when to go, who told you" /></label>
         <label>Name<input value={form.name} onChange={set("name")} maxLength={200} required /></label>
         <label>Link to the post<input value={form.source_url} onChange={set("source_url")} type="url" inputMode="url" placeholder="https://" maxLength={2000} /></label>
         <button className="btn block">Save</button>

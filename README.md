@@ -67,6 +67,14 @@ In a destination, hold a place, or open the three-dot menu and tap **Select**. T
 
 Distances are straight lines, so the real walk is somewhat longer.
 
+### Find a place, and notes
+
+A destination with more than twelve places gets a search field above its list. It looks through each place's name, kind, area, address and your notes, and narrows the map as well. Places ticked while searching stay ticked when the search is cleared.
+
+The kind, such as "Cafe", comes from Google. Words of your own go in a place's **Notes**: open the place and tap Notes, or tap what you wrote to change it. A note like "coffee" or "bring visitors" makes the place findable by those words.
+
+On a phone, the back button closes whatever is open first: a sheet, then selecting, then the screen.
+
 ### Visited and favorites
 
 Tap a place's number once you have been there. It moves to the Visited tab, and drops off a route if it was on one. Tap the star on a visited place to make it a favorite. Favorites are listed first in the Visited tab, which makes it the list to open when someone asks where to go.
