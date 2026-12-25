@@ -307,12 +307,9 @@ export default function Destination({ id, wide, selectedId }) {
         </Sheet>
       )}
       {menu === "start" && (
-        <Sheet title="Start" onClose={() => setMenu(null)}>
-          <p className="sheet-note">Your {routable.length} stops are put in the shortest order from here.</p>
-          <Option icon="locate" label="Here" hint="Your location, used once" onClick={routeFromHere} />
-          {routable.map((p) => (
-            <Option key={p.id} icon="pin" label={p.name} hint={[p.place_type, p.district].filter(Boolean).join(" · ") || undefined} onClick={() => routeFrom(p.id)} />
-          ))}
+        <Sheet title="Start from" onClose={() => setMenu(null)}>
+          <Option icon="locate" label="My location" onClick={routeFromHere} />
+          {routable.map((p) => <Option key={p.id} icon="pin" label={p.name} onClick={() => routeFrom(p.id)} />)}
         </Sheet>
       )}
       {menu === "delete" && (
