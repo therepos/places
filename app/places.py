@@ -52,7 +52,8 @@ def dest_out(r):
         "radius_km": r["radius_km"], "maps_app": r["maps_app"] or "",
         # Only what the person set by hand. Otherwise the screens take the country from the places inside.
         "country": r["country"] or "",
-        # A saved route: {"ids": [place ids in order], "start": "me" or a place id, "here": {lat, lng} or None}.
+        # A saved route: {"ids": [place ids in order], "start": "me", "point" or a place id,
+        # "here": {lat, lng} for "me" and "point", "label": the name of a "point"}.
         "route": _json(r["route"], {}) or None,
     }
 
@@ -390,8 +391,9 @@ class Here(BaseModel):
 
 class RouteIn(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
-    start: Optional[int] = None  # a place id to start from. None means "where I was", given in `here`
+    start: Optional[int] = None  # a place id to start from. None means the point given in `here`
     here: Optional[Here] = None
+    label: str = Field(default="", max_length=120)  # the name of `here` when it is a place that was searched for
 
 
 @router.put("/destinations/{dest_id}/route")
@@ -405,8 +407,9 @@ def save_route(dest_id: int, body: RouteIn, user=Depends(current_user)):
             raise HTTPException(400, "A route can only use places in this destination")
         if body.start is None and body.here is None:
             raise HTTPException(400, "A route needs a place to start from")
-        route = {"ids": ids, "start": body.start if body.start is not None else "me",
-                 "here": body.here.model_dump() if body.start is None else None}
+        label = body.label.strip() if body.start is None else ""
+        route = {"ids": ids, "start": body.start if body.start is not None else ("point" if label else "me"),
+                 "here": body.here.model_dump() if body.start is None else None, "label": label}
         conn.execute("UPDATE destinations SET route=? WHERE id=?", (json.dumps(route), dest_id))
         return {"destination": dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone())}
 

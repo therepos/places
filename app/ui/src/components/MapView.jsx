@@ -7,11 +7,12 @@ const CHECK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" strok
 const STAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.900L12 16.900l-5.300 2.800 1.100-5.900L3.500 9.700l5.900-.800z"/></svg>';
 
 /** `p.look` overrides the usual pin: "picked" (ticked while selecting), "dot" (not part of what is being
- *  shown, such as a place left off the route) or "fav" (visited and a favorite). */
+ *  shown, such as a place left off the route), "fav" (visited and a favorite) or "start" (where a route
+ *  begins, when that is not one of its stops). */
 function pinIcon(p, selected) {
   const look = p.look || (p.visited ? "visited" : "");
   const cls = `pin${look ? ` ${look}` : ""}${selected ? " selected" : ""}`;
-  const inside = look === "picked" || look === "visited" ? CHECK : look === "fav" ? STAR : look === "dot" ? "" : p.num ?? "";
+  const inside = look === "picked" || look === "visited" ? CHECK : look === "fav" ? STAR : look === "dot" || look === "start" ? "" : p.num ?? "";
   return L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14], html: `<div class="${cls}">${inside}</div>` });
 }
 

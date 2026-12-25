@@ -217,6 +217,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
   display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 5px rgba(0, 0, 0, .4); }
 .pin.picked { background: var(--accent); color: var(--on-accent); }
 .pin.fav { background: var(--accent); color: var(--on-accent); }
+.pin.start { width: 18px; height: 18px; margin: 5px; background: var(--bg); border: 5px solid var(--blue); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
 .pin.dot { width: 14px; height: 14px; margin: 7px; border-width: 2px; background: var(--soft); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
 .pin.visited { background: var(--bg); color: var(--ok); border-color: var(--ok); border-width: 2px; width: 24px; height: 24px; margin: 2px; }
 .pin.selected { background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 6px rgba(242, 181, 68, .35), 0 1px 5px rgba(0, 0, 0, .4); transform: scale(1.12); }
@@ -258,6 +259,10 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .title-row { display: flex; align-items: flex-start; gap: 8px; } .title-row .title { flex: 1; min-width: 0; } .title-row .star { margin: -4px -8px 0 0; }
 .list-head { font-size: 12px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--mid); margin: 16px 4px 2px; }
 .select-btn { border-color: var(--ink); }
+.start-search { margin: 0 0 6px; }
+.opt.pick .dot { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--soft); flex-shrink: 0; margin-left: auto; }
+.opt.pick .dot.on { box-shadow: inset 0 0 0 7px var(--ink); }
+.route-go { margin-top: 14px; }
 /* One bar at the bottom of a destination. It holds the two tabs, the actions for ticked places, or the route. */
 .dest-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; display: flex; align-items: center; min-height: 68px; background: var(--bg); border-top: 1px solid var(--line); padding-bottom: var(--safe-b); }
 .dest-bar.acts button { flex: 1; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink); }

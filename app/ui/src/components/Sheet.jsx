@@ -9,7 +9,7 @@ export default function Sheet({ title, onClose, children }) {
   useEffect(() => {
     clearToast(); // a message left over from the last action must not sit on top of the sheet
     const previous = document.activeElement;
-    const first = ref.current?.querySelector("input, textarea, select, button:not(.sheet-close)");
+    const first = ref.current?.querySelector("input:not([data-quiet]), textarea, select, button:not(.sheet-close):not(.plain)");
     (first || ref.current)?.focus();
     const onKey = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
