@@ -17,7 +17,7 @@ export default function Destination({ id, wide, selectedId }) {
   const [tab, setTab] = useState("todo");
   const [me, setMe] = useState(null);
   const [locating, setLocating] = useState(false);
-  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "merge" | "start" | "delete"
+  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "start" | "move" | "delete"
   const [picked, setPicked] = useState(null); // null, or the ids ticked while selecting
   const picking = picked !== null;
   const hold = useRef({ timer: null, fired: false, touch: false });
@@ -113,13 +113,16 @@ export default function Destination({ id, wide, selectedId }) {
     app.notify("Visited", { label: "Undo", run: () => app.setVisited(p.id, false) },
       { icon: "star", label: "Favorite", run: () => { app.setFavorite(p.id, true); app.notify("Favorite"); } });
   };
-  const bulk = async (action) => {
+  const bulk = async (action, where) => {
     const ids = chosen.map((p) => p.id);
     stopPicking();
     setMenu(null);
-    const res = await app.bulkPlaces(ids, action);
+    const res = await app.bulkPlaces(ids, action, where);
     if (!res) return;
-    if (action === "delete") {
+    if (action === "move") {
+      app.notify(`${res.changed} moved`, { label: "View", run: () => navigate(`/d/${res.destination.id}`) });
+      if (ids.length === all.length) navigate(`/d/${res.destination.id}`, { replace: true }); // nothing is left here
+    } else if (action === "delete") {
       app.notify(`${count(res.changed, "place", "places")} deleted`);
       if (ids.length === all.length) navigate("/", { replace: true }); // the destination went with its last place
     } else {
@@ -160,7 +163,7 @@ export default function Destination({ id, wide, selectedId }) {
   const removeRoute = async () => {
     const old = plan;
     await app.removeRoute(id);
-    app.notify("Removed", { label: "Undo", run: () => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "" } : { ids: old.ids, start: old.start }) });
+    app.notify("Cleared", { label: "Undo", run: () => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "" } : { ids: old.ids, start: old.start }) });
   };
   // Google Maps takes a whole route in one link. Other map apps take one destination, so they get the next stop.
   const mapsApp = mapsAppFor({ destChoice: dest?.maps_app, usual: app.user?.prefs?.maps_app, country });
@@ -239,6 +242,7 @@ export default function Destination({ id, wide, selectedId }) {
       ) : (
         <button disabled={!chosen.length} onClick={() => bulk("unvisited")}><Icon name="refresh" size={22} />To visit</button>
       )}
+      <button disabled={!chosen.length} onClick={() => setMenu("move")}><Icon name="move" size={22} />Move</button>
       <button className="danger" disabled={!chosen.length} onClick={() => setMenu("delete")}><Icon name="trash" size={22} />Delete</button>
     </div>
   ) : planned && tab === "todo" ? (
@@ -246,7 +250,7 @@ export default function Destination({ id, wide, selectedId }) {
       {mapsApp === "google"
         ? <a className="btn add" href={routeUrl(fromPoint ? stops : stops.slice(1), plan.start === "point" ? plan.here : fromPoint ? null : stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Google Maps</a>
         : <a className="btn add" href={directionsUrl(mapsApp, stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> {MAP_NAMES[mapsApp]}</a>}
-      <button className="btn ghost" onClick={removeRoute}>Remove</button>
+      <button className="btn ghost" onClick={removeRoute}>Clear</button>
     </div>
   ) : !wide ? <Tabs path={`/d/${id}`} /> : null;
 
@@ -281,7 +285,6 @@ export default function Destination({ id, wide, selectedId }) {
             </>
           ) : (
             <>
-              {shown.length > 0 && <button className="btn small ghost select-btn" onClick={() => startPicking()}>Select</button>}
               <button className="icon-btn" onClick={() => setMenu("menu")} aria-label={`Options for ${dest.name}`}><Icon name="more" /></button>
             </>
           )}
@@ -304,11 +307,8 @@ export default function Destination({ id, wide, selectedId }) {
 
       {menu === "menu" && (
         <Sheet title={dest.name} onClose={() => setMenu(null)}>
-          {all.length > 0 && <Option icon="check" label="Select" hint="Route, mark visited or delete several places" onClick={() => startPicking()} />}
+          {all.length > 0 && <Option icon="check" label="Select" hint="Route, visit, move or delete several places" onClick={() => startPicking()} />}
           <Option icon="note" label="Edit" hint={`${country || "No country yet"} · covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
-          {app.data.destinations.length > 1 && (
-            <Option icon="move" label="Merge" hint="Moves every place here into another destination" onClick={() => setMenu("merge")} />
-          )}
           <Option icon="download" label="Download" hint="A file with every pin, for Google My Maps" href={`/api/destinations/${id}/kml`} onClick={() => setMenu(null)} />
         </Sheet>
       )}
@@ -323,17 +323,36 @@ export default function Destination({ id, wide, selectedId }) {
         </Sheet>
       )}
       {menu === "rename" && <Rename dest={dest} detected={countryOf({ ...dest, country: "" }, all)} onClose={() => setMenu(null)} />}
-      {menu === "merge" && (
-        <Sheet title={`Merge ${dest.name} into`} onClose={() => setMenu(null)}>
-          {app.data.destinations.filter((d) => d.id !== id).map((d) => (
-            <Option key={d.id} icon="pin" label={d.name} onClick={async () => {
-              setMenu(null);
-              if (await app.mergeDestination(id, d.id)) { app.notify(`Merged into ${d.name}`); navigate(`/d/${d.id}`, { replace: true }); }
-            }} />
-          ))}
-        </Sheet>
-      )}
+      {menu === "move" && <MoveSheet from={dest} count={chosen.length} onClose={() => setMenu(null)} onMove={(where) => bulk("move", where)} />}
     </div>
+  );
+}
+
+/** Where ticked places go: another destination, or a new one. Moving everything out merges the two. */
+function MoveSheet({ from, count: n, onClose, onMove }) {
+  const app = useApp();
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const others = app.data.destinations.filter((d) => d.id !== from.id);
+  const sizes = {};
+  app.data.places.forEach((p) => { sizes[p.destination_id] = (sizes[p.destination_id] || 0) + 1; });
+  if (naming) {
+    return (
+      <Sheet title="New" onClose={onClose}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onMove({ destination_name: name.trim() }); }}>
+          <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="Sentosa" /></label>
+          <button className="btn block">Move {n}</button>
+        </form>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title="Move to" onClose={onClose}>
+      {others.map((d) => (
+        <Option key={d.id} icon="pin" label={d.name} hint={count(sizes[d.id] || 0, "place", "places")} onClick={() => onMove({ destination_id: d.id })} />
+      ))}
+      <Option icon="plus" label="New" onClick={() => setNaming(true)} />
+    </Sheet>
   );
 }
 

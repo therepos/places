@@ -58,10 +58,11 @@ Directions open in Amap for places in mainland China and in Google Maps everywhe
 
 ### Plan a day
 
-In a destination, tap **Select**, or hold a place, and tick the places you want. The bar at the bottom then offers:
+In a destination, hold a place, or open the three-dot menu and tap **Select**. Tick the places you want. The bar at the bottom then offers:
 
-- **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. The route is saved with the destination and shows on all your devices until you tap **Remove**. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
+- **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. The route is saved with the destination and shows on all your devices until you tap **Clear**. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
 - **Visited.** Marks the ticked places as visited.
+- **Move.** Sends them to another destination, or a new one. Moving every place out merges the two destinations.
 - **Delete.** Asks once, then removes them.
 
 Distances are straight lines, so the real walk is somewhat longer.

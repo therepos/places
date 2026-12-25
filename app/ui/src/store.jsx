@@ -235,8 +235,8 @@ export function AppProvider({ children }) {
       setData((d) => ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, favorite } : p)) }));
       return act(() => api(`/places/${id}`, { method: "PATCH", body: { favorite } }));
     },
-    /** One action on several places: "visited", "unvisited" or "delete". */
-    bulkPlaces: (ids, action) => act(() => api("/places/bulk", { method: "POST", body: { ids, action } })),
+    /** One action on several places: "visited", "unvisited", "delete", or "move" with where to. */
+    bulkPlaces: (ids, action, where) => act(() => api("/places/bulk", { method: "POST", body: { ids, action, ...where } })),
     saveRoute: (destId, route) => act(() => api(`/destinations/${destId}/route`, { method: "PUT", body: route })),
     removeRoute: (destId) => act(() => api(`/destinations/${destId}/route`, { method: "DELETE" })),
     deletePlace: (id) => act(() => api(`/places/${id}`, { method: "DELETE" })),
