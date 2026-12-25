@@ -303,7 +303,10 @@ def delete_place(place_id: int, user=Depends(current_user)):
 
 class Bulk(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=500)
-    action: str = Field(pattern="^(visited|unvisited|delete)$")
+    action: str = Field(pattern="^(visited|unvisited|delete|move)$")
+    # For "move": an existing destination, or the name of a new one.
+    destination_id: Optional[int] = None
+    destination_name: str = Field(default="", max_length=80)
 
 
 @router.post("/places/bulk")
@@ -311,20 +314,40 @@ def bulk(body: Bulk, user=Depends(current_user)):
     """One action on several places at once. Places that are not this person's are silently left alone."""
     with db() as conn:
         marks = ",".join("?" * len(body.ids))
-        own = conn.execute(f"SELECT id, destination_id FROM places WHERE user_id=? AND id IN ({marks})",
+        own = conn.execute(f"SELECT id, destination_id, lat, lng, located FROM places WHERE user_id=? AND id IN ({marks})",
                            (user["id"], *body.ids)).fetchall()
         ids = [r["id"] for r in own]
-        if ids:
-            marks = ",".join("?" * len(ids))
-            if body.action == "delete":
-                conn.execute(f"DELETE FROM places WHERE id IN ({marks})", ids)
-                for dest_id in {r["destination_id"] for r in own}:
-                    _drop_if_empty(conn, dest_id)
+        out = {"changed": len(ids)}
+        if not ids:
+            return out
+        marks = ",".join("?" * len(ids))
+        left = {r["destination_id"] for r in own}
+        if body.action == "delete":
+            conn.execute(f"DELETE FROM places WHERE id IN ({marks})", ids)
+        elif body.action == "move":
+            name = body.destination_name.strip()
+            if body.destination_id is not None:
+                target = _own_dest(conn, user, body.destination_id)["id"]
+            elif name:
+                existing = conn.execute("SELECT id FROM destinations WHERE user_id=? AND lower(name)=lower(?)", (user["id"], name)).fetchone()
+                pinned = [r for r in own if r["located"]]
+                # A new destination is centred on what is moved into it, so later places nearby can join it.
+                centre = (sum(r["lat"] for r in pinned) / len(pinned), sum(r["lng"] for r in pinned) / len(pinned)) if pinned else (None, None)
+                target = existing["id"] if existing else geo.create_destination(conn, user["id"], name, *centre, user["prefs"]["radius_km"])
             else:
-                on = body.action == "visited"
-                conn.execute(f"UPDATE places SET visited=?, visited_at=? WHERE id IN ({marks})",
-                             (1 if on else 0, today() if on else "", *ids))
-    return {"changed": len(ids)}
+                raise HTTPException(400, "Choose where to move them")
+            # Filed by hand: a later change to either destination never moves them back.
+            conn.execute(f"UPDATE places SET destination_id=?, dest_manual=1 WHERE id IN ({marks})", (target, *ids))
+            left.discard(target)
+            out["destination"] = dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (target,)).fetchone())
+        else:
+            on = body.action == "visited"
+            conn.execute(f"UPDATE places SET visited=?, visited_at=? WHERE id IN ({marks})",
+                         (1 if on else 0, today() if on else "", *ids))
+            left = set()
+        for dest_id in left:
+            _drop_if_empty(conn, dest_id)
+    return out
 
 
 @router.post("/places/{place_id}/refresh")

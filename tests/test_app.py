@@ -545,3 +545,26 @@ def test_a_route_is_saved_with_its_destination(alice, bob):
     assert all("route" not in d for d in json.loads(alice.get("/api/export").content)["destinations"])
     assert alice.delete(f"/api/destinations/{dest}/route").json() == {"ok": True}
     assert next(d for d in alice.get("/api/state").json()["destinations"] if d["id"] == dest)["route"] is None
+
+
+def test_several_places_can_be_moved_to_another_destination(alice, bob):
+    made = [alice.post("/api/places", json={"name": f"Stop {i}", "lat": 1.28 + i / 100, "lng": 103.85, "destination_name": "Singapore"}).json() for i in range(3)]
+    sg, ids = made[0]["destination"]["id"], [m["place"]["id"] for m in made]
+    tokyo = alice.post("/api/places", json={"name": "Elsewhere", "lat": 35.6, "lng": 139.7, "destination_name": "Tokyo"}).json()["destination"]["id"]
+    theirs = bob.post("/api/places", json={"name": "Bob's", "destination_name": "Osaka"}).json()
+    # To an existing destination. Someone else's place and someone else's destination are out of reach.
+    r = alice.post("/api/places/bulk", json={"ids": ids[:1] + [theirs["place"]["id"]], "action": "move", "destination_id": tokyo}).json()
+    assert r["changed"] == 1 and r["destination"]["id"] == tokyo
+    assert alice.post("/api/places/bulk", json={"ids": ids, "action": "move", "destination_id": theirs["destination"]["id"]}).status_code == 404
+    assert alice.post("/api/places/bulk", json={"ids": ids, "action": "move"}).status_code == 400
+    assert bob.get("/api/state").json()["places"][0]["destination_id"] == theirs["destination"]["id"]
+    # To a new one, named by the person and centred on what was moved.
+    r = alice.post("/api/places/bulk", json={"ids": ids[1:], "action": "move", "destination_name": " Sentosa "}).json()
+    assert r["destination"]["name"] == "Sentosa" and abs(r["destination"]["lat"] - 1.295) < 0.001
+    state = alice.get("/api/state").json()
+    assert {p["id"]: p["destination_id"] for p in state["places"] if p["id"] in ids} == {ids[0]: tokyo, ids[1]: r["destination"]["id"], ids[2]: r["destination"]["id"]}
+    # Moving everything out is a merge: the emptied destination goes.
+    assert sg not in [d["id"] for d in state["destinations"]]
+    # An existing name is reused, not duplicated.
+    again = alice.post("/api/places/bulk", json={"ids": ids[:1], "action": "move", "destination_name": "sentosa"}).json()
+    assert again["destination"]["id"] == r["destination"]["id"]
