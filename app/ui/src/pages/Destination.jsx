@@ -192,9 +192,11 @@ export default function Destination({ id, wide, selectedId }) {
         </span>
         {!p.visited && (
           <span className="d">
+            {/* On a route each stop shows its own leg: the first from the start, the rest as "+" from the stop before.
+                Places off the route show no distance, so every number on the screen means the same thing. */}
             {p.stop
-              ? (p.leg != null ? <span>{formatKm(p.leg, app.units)}{p.num === 1 ? (plan.start === "point" ? " from start" : " from you") : ""}</span> : p.num === 1 ? <span>Start</span> : null)
-              : p.dist != null && <span>{formatKm(p.dist, app.units)}</span>}
+              ? (p.leg != null ? <span>{p.num === 1 ? "" : "+"}{formatKm(p.leg, app.units)}</span> : p.num === 1 ? <span>Start</span> : null)
+              : !planned && p.dist != null && <span>{formatKm(p.dist, app.units)}</span>}
             {p.stop && /^closed$/i.test(todayHours(p).trim())
               ? <em className="shut">Closed today</em>
               : state && <em className={state.open ? "open" : ""}>{state.label}</em>}
