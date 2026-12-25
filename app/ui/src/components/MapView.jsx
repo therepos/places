@@ -25,7 +25,9 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
     const m = L.map(el.current, { zoomControl: false, attributionControl: true });
     L.control.zoom({ position: "bottomright" }).addTo(m);
     if (tiles) {
-      L.tileLayer(tiles, { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
+      // OpenStreetMap refuses map tiles to pages that hide where they come from. The rest of the app sends
+      // no referrer at all, so tell the tile server just the site address, never the page.
+      L.tileLayer(tiles, { maxZoom: 19, referrerPolicy: "origin", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
     }
     m.setView([20, 0], 2);
     layer.current = L.layerGroup().addTo(m);

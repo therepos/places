@@ -164,6 +164,29 @@ class PlaceIn(BaseModel):
     address: str = Field(default="", max_length=400)
 
 
+def tidy_saved_cn_names():
+    """Once: places saved before `gplaces.tidy_cn_name` existed may carry "Shang Hai Shi" as their city.
+
+    Fix the city and district on those places. A destination is renamed only when its name is exactly
+    the untidy city Google supplied, which means the person never chose that name themselves.
+    """
+    with db() as conn:
+        if conn.execute("SELECT 1 FROM meta WHERE key='tidy_cn_v1'").fetchone():
+            return 0
+        renamed = 0
+        for p in conn.execute("SELECT id, user_id, destination_id, city, district FROM places WHERE country='China'").fetchall():
+            city, district = gplaces.tidy_cn_name(p["city"]), gplaces.tidy_cn_name(p["district"])
+            if (city, district) == (p["city"], p["district"]):
+                continue
+            conn.execute("UPDATE places SET city=?, district=? WHERE id=?", (city, district, p["id"]))
+            taken = conn.execute("SELECT 1 FROM destinations WHERE user_id=? AND lower(name)=lower(?)", (p["user_id"], city)).fetchone()
+            if city != p["city"] and not taken:
+                renamed += conn.execute("UPDATE destinations SET name=? WHERE id=? AND user_id=? AND name=?",
+                                        (city, p["destination_id"], p["user_id"], p["city"])).rowcount
+        conn.execute("INSERT OR REPLACE INTO meta (key,value) VALUES ('tidy_cn_v1','1')")
+        return renamed
+
+
 def _safe_url(url):
     """Only web links are stored. Blocks javascript: and similar schemes that would run when tapped."""
     url = str(url or "").strip()

@@ -23,6 +23,7 @@ TILE_URL = os.environ.get("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    places.tidy_saved_cn_names()
     yield
 
 
