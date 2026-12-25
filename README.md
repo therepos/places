@@ -56,6 +56,14 @@ A search costs one basic Text Search call. Saving a place costs up to two Place 
 
 Directions open in Amap for places in mainland China and in Google Maps everywhere else. To use another app for one destination, open a place there, tap the three dots, then "Choose map app". To use one app everywhere, set it in Settings.
 
+### Plan a day
+
+In a destination, tap "Suggest an order". Choose where you start: where you are now, or a saved place such as your hotel. Places puts the stops you have not visited into the shortest order, numbers them on the map, and shows the distance between each.
+
+- "Open the route in Google Maps" opens every stop as one route. In mainland China it opens the next stop in Amap, one at a time.
+- Distances are straight lines, so the real walk is somewhat longer.
+- The order is kept on that device for the day. Tick a place as visited and it drops out. "Back to newest first" clears it.
+
 ### Backup
 
 Settings has "Download a backup" and "Restore from a backup". Restoring adds places you do not have yet and overwrites nothing. Screenshots in the inbox are not part of a backup.
