@@ -19,7 +19,9 @@ MAP_APPS = ("google", "amap", "apple")
 @router.get("/export")
 def export(user=Depends(current_user)):
     with db() as conn:
-        dests = {r["id"]: dest_out(r) for r in conn.execute("SELECT * FROM destinations WHERE user_id=?", (user["id"],))}
+        # A route refers to places by their ids on this server, which a restore does not keep, so it stays behind.
+        dests = {r["id"]: {k: v for k, v in dest_out(r).items() if k != "route"}
+                 for r in conn.execute("SELECT * FROM destinations WHERE user_id=?", (user["id"],))}
         places = []
         for r in conn.execute("SELECT * FROM places WHERE user_id=? ORDER BY id", (user["id"],)):
             p = place_out(r)
@@ -149,8 +151,9 @@ async def import_backup(file: UploadFile = File(...), user=Depends(current_user)
             conn.execute(
                 """INSERT INTO places (user_id,destination_id,dest_manual,located,name,lat,lng,saved,address,country,city,
                    district,local_name,local_address,photos,google_place_id,google_maps_url,phone,website,rating,
-                   rating_count,price_level,hours,periods,utc_offset,place_type,note,source_url,source_title,visited,visited_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   rating_count,price_level,hours,periods,utc_offset,place_type,note,source_url,source_title,visited,visited_at,
+                   favorite)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (uid, dest, manual, 1 if located else 0, name, lat or 0, lng or 0,
                  _text(p.get("saved"), 10) or today(), _text(p.get("address"), 400), _text(p.get("country"), 80),
                  hint, _text(p.get("district"), 120), _text(p.get("local_name"), 200), _text(p.get("local_address"), 400),
@@ -160,7 +163,7 @@ async def import_backup(file: UploadFile = File(...), user=Depends(current_user)
                  offset if isinstance(offset, int) and -900 <= offset <= 900 else None,
                  _text(p.get("place_type"), 120), _text(p.get("note") or p.get("notes"), 4000),
                  _safe_url(p.get("source_url")), _text(p.get("source_title"), 300),
-                 1 if p.get("visited") else 0, _text(p.get("visited_at"), 10)),
+                 1 if p.get("visited") else 0, _text(p.get("visited_at"), 10), 1 if p.get("favorite") is True else 0),
             )
             touched.add(dest)
             added += 1

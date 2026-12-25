@@ -4,12 +4,15 @@ import Icon from "./Icon.jsx";
 
 const CHECK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 
+const STAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.900L12 16.900l-5.300 2.800 1.100-5.900L3.500 9.700l5.900-.800z"/></svg>';
+
+/** `p.look` overrides the usual pin: "picked" (ticked while selecting), "dot" (not part of what is being
+ *  shown, such as a place left off the route) or "fav" (visited and a favorite). */
 function pinIcon(p, selected) {
-  const cls = `pin${p.visited ? " visited" : ""}${selected ? " selected" : ""}`;
-  return L.divIcon({
-    className: "", iconSize: [28, 28], iconAnchor: [14, 14],
-    html: `<div class="${cls}">${p.visited ? CHECK : p.num ?? ""}</div>`,
-  });
+  const look = p.look || (p.visited ? "visited" : "");
+  const cls = `pin${look ? ` ${look}` : ""}${selected ? " selected" : ""}`;
+  const inside = look === "picked" || look === "visited" ? CHECK : look === "fav" ? STAR : look === "dot" ? "" : p.num ?? "";
+  return L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14], html: `<div class="${cls}">${inside}</div>` });
 }
 
 /** Map of a destination's places. `places` items: {id, lat, lng, name, num, visited}. */
@@ -49,7 +52,7 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
     for (const p of places) {
       const marker = L.marker([p.lat, p.lng], {
         icon: pinIcon(p, p.id === selectedId), title: p.name, keyboard: true,
-        zIndexOffset: p.id === selectedId ? 1000 : p.visited ? 0 : 100,
+        zIndexOffset: p.id === selectedId ? 1000 : p.look === "dot" || p.visited ? 0 : 100,
       });
       marker.on("click", () => onSelect?.(p.id));
       marker.addTo(layer.current);

@@ -46,11 +46,14 @@ export function AppProvider({ children }) {
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
-  const notify = useCallback((message, action) => {
+  /** `action` is a labelled button such as Undo. `extra` is an icon button beside it: { icon, label, run }. */
+  const notify = useCallback((message, action, extra) => {
     clearTimeout(toastTimer.current);
-    setToast({ message, action, key: Date.now() });
-    toastTimer.current = setTimeout(() => setToast(null), action ? 7000 : 3500);
+    setToast({ message, action, extra, key: Date.now() });
+    toastTimer.current = setTimeout(() => setToast(null), action || extra ? 7000 : 3500);
   }, []);
+
+  const clearToast = useCallback(() => { clearTimeout(toastTimer.current); setToast(null); }, []);
 
   const applyState = useCallback((next, uid) => {
     // Commit before returning, so a caller that navigates next sees the new data.
@@ -228,6 +231,14 @@ export function AppProvider({ children }) {
       setData((d) => ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, visited } : p)) }));
       return act(() => api(`/places/${id}`, { method: "PATCH", body: { visited } }));
     },
+    setFavorite: (id, favorite) => {
+      setData((d) => ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, favorite } : p)) }));
+      return act(() => api(`/places/${id}`, { method: "PATCH", body: { favorite } }));
+    },
+    /** One action on several places: "visited", "unvisited" or "delete". */
+    bulkPlaces: (ids, action) => act(() => api("/places/bulk", { method: "POST", body: { ids, action } })),
+    saveRoute: (destId, route) => act(() => api(`/destinations/${destId}/route`, { method: "PUT", body: route })),
+    removeRoute: (destId) => act(() => api(`/destinations/${destId}/route`, { method: "DELETE" })),
     deletePlace: (id) => act(() => api(`/places/${id}`, { method: "DELETE" })),
     refreshPlace: (id) => act(() => api(`/places/${id}/refresh`, { method: "POST" })),
     updateDestination: (id, body) => act(() => api(`/destinations/${id}`, { method: "PATCH", body })),
@@ -265,7 +276,7 @@ export function AppProvider({ children }) {
   }, [theme]);
 
   const value = {
-    boot, user, data, offline, pending, toast, notify, refresh, flushOutbox, setPending, ...actions,
+    boot, user, data, offline, pending, toast, notify, clearToast, refresh, flushOutbox, setPending, ...actions,
     meta: { ...meta, google: Boolean(user?.google) }, // lookup is per person: their own key
     units: user?.prefs?.units || "km",
   };

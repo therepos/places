@@ -2,6 +2,7 @@ import { Component, useEffect, useState } from "react";
 import { AppProvider, useApp } from "./store.jsx";
 import { Link, linkToken, matchRoute, navigate, useLocation } from "./router.jsx";
 import Icon from "./components/Icon.jsx";
+import Tabs from "./components/Tabs.jsx";
 import Auth from "./pages/Auth.jsx";
 import Home from "./pages/Home.jsx";
 import Destination from "./pages/Destination.jsx";
@@ -186,21 +187,6 @@ function Rail({ path }) {
   );
 }
 
-function Tabs({ path }) {
-  const { data, pending } = useApp();
-  const waiting = data.inbox.length + pending;
-  return (
-    <nav className="tabs" aria-label="Main">
-      <Link to="/" className={path === "/" ? "on" : ""} aria-current={path === "/" ? "page" : undefined}>
-        <span className="tab-icon"><Icon name="globe" size={20} /></span>Destinations
-      </Link>
-      <Link to="/inbox" className={path === "/inbox" ? "on" : ""} aria-current={path === "/inbox" ? "page" : undefined}>
-        <span className="tab-icon"><Icon name="inbox" size={20} />{waiting > 0 && <span className="badge">{waiting}</span>}</span>Inbox
-      </Link>
-    </nav>
-  );
-}
-
 function Toast() {
   const { toast } = useApp();
   return (
@@ -208,6 +194,7 @@ function Toast() {
       {toast && (
         <div className="toast" key={toast.key}>
           <span>{toast.message}</span>
+          {toast.extra && <button className="toast-icon" aria-label={toast.extra.label} onClick={() => { toast.extra.run(); }}><Icon name={toast.extra.icon} size={20} /></button>}
           {toast.action && <button onClick={() => { toast.action.run(); }}>{toast.action.label}</button>}
         </div>
       )}

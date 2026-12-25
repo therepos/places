@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
+import { useApp } from "../store.jsx";
 import Icon from "./Icon.jsx";
 
 /** Bottom sheet on phones, centred dialog on wide screens. */
 export default function Sheet({ title, onClose, children }) {
   const ref = useRef(null);
+  const { clearToast } = useApp();
   useEffect(() => {
+    clearToast(); // a message left over from the last action must not sit on top of the sheet
     const previous = document.activeElement;
     const first = ref.current?.querySelector("input, textarea, select, button:not(.sheet-close)");
     (first || ref.current)?.focus();
