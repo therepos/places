@@ -441,3 +441,37 @@ def test_the_old_database_file_is_carried_over_once(tmp_path, monkeypatch):
     # Someone who chose their own file name is left alone.
     monkeypatch.setenv("DB_PATH", str(tmp_path / "custom.db"))
     assert db.adopt_old_database() is False and not (tmp_path / "custom.db").exists()
+
+
+# ── Chinese place names from Google ───────────────────────────────────────
+def test_syllable_by_syllable_chinese_names_are_tidied():
+    from gplaces import parse_components, destination_hint, tidy_cn_name as t
+    assert t("Shang Hai Shi") == "Shanghai" and t("Chang Ning Qu") == "Changning" and t("Bei Jing Shi") == "Beijing"
+    assert t("Pu Dong Xin Qu") == "Pudong" and t("Zhe Jiang Sheng") == "Zhejiang"
+    for untouched in ("Shanghai", "Hong Kong", "Inner Mongolia", "New York", "Wu Xian", "San Qu", "", "Xu Hui District"):
+        assert t(untouched) == untouched, untouched
+    comp = lambda text, kind, short="": {"longText": text, "shortText": short, "types": [kind]}
+    parts = parse_components([comp("Chang Ning Qu", "sublocality_level_1"), comp("Shang Hai Shi", "locality"), comp("China", "country", "CN")])
+    assert destination_hint(parts) == "Shanghai" and parts["district"] == "Changning"
+    # The same spelling outside China is somebody's real name for a place and is left alone.
+    parts = parse_components([comp("Shang Hai Shi", "locality"), comp("Malaysia", "country", "MY")])
+    assert destination_hint(parts) == "Shang Hai Shi"
+
+
+def test_names_saved_before_the_tidy_are_fixed_once(alice, bob):
+    import places
+    from db import db
+    a = alice.post("/api/places", json={"name": "Fu He Hui", "lat": 31.2186, "lng": 121.4302, "destination_name": "Shang Hai Shi"}).json()
+    b = bob.post("/api/places", json={"name": "Lost Heaven", "lat": 31.2355, "lng": 121.4900, "destination_name": "My Shang Hai Shi trip"}).json()
+    with db() as conn:
+        conn.execute("UPDATE places SET country='China', city='Shang Hai Shi', district='Chang Ning Qu'")
+        conn.execute("DELETE FROM meta WHERE key='tidy_cn_v1'")
+    assert places.tidy_saved_cn_names() == 1
+    state = alice.get("/api/state").json()
+    assert [d["name"] for d in state["destinations"]] == ["Shanghai"] and state["places"][0]["district"] == "Changning"
+    # A name the person typed themselves is never touched, and the tidy does not run twice.
+    assert [d["name"] for d in bob.get("/api/state").json()["destinations"]] == ["My Shang Hai Shi trip"]
+    alice.patch(f"/api/destinations/{a['destination']['id']}", json={"name": "Shang Hai Shi"})
+    assert places.tidy_saved_cn_names() == 0
+    assert [d["name"] for d in alice.get("/api/state").json()["destinations"]] == ["Shang Hai Shi"]
+    assert b["destination"]["name"] == "My Shang Hai Shi trip"

@@ -100,7 +100,25 @@ def parse_components(components):
             out["district"] = text
         elif ("sublocality" in types or "neighborhood" in types) and not out["district"]:
             out["district"] = text
+    if out["country_code"] == "CN":
+        for key in ("locality", "postal_town", "admin1", "admin2", "district"):
+            out[key] = tidy_cn_name(out[key])
     return out
+
+
+CN_SUFFIXES = {"Shi", "Qu", "Xian", "Sheng"}  # city, district, county, province
+
+
+def tidy_cn_name(text):
+    """Google sometimes spells Chinese areas syllable by syllable: "Shang Hai Shi", "Chang Ning Qu".
+    Turn those into the usual English form, "Shanghai" and "Changning". Anything else is left alone."""
+    words = (text or "").split()
+    if len(words) < 3 or words[-1] not in CN_SUFFIXES:
+        return text
+    if not all(w.isascii() and w.isalpha() and w[0].isupper() and len(w) <= 6 for w in words):
+        return text
+    stem = words[:-2] if words[-2:] == ["Xin", "Qu"] else words[:-1]  # "Pu Dong Xin Qu" is Pudong New Area
+    return "".join(stem).capitalize() if len(stem) >= 2 else text
 
 
 def destination_hint(parts):
