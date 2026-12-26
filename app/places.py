@@ -35,7 +35,7 @@ def place_out(r):
         "local_name": r["local_name"] or "", "address": r["address"] or "", "local_address": r["local_address"] or "",
         "district": r["district"] or "", "country": r["country"] or "",
         "lat": r["lat"], "lng": r["lng"], "located": bool(r["located"]),
-        "place_type": r["place_type"] or "", "rating": r["rating"] or 0, "rating_count": r["rating_count"] or 0,
+        "place_type": r["place_type"] or "", "types": _json(r["types"], []), "rating": r["rating"] or 0, "rating_count": r["rating_count"] or 0,
         "price_level": r["price_level"] or "", "hours": hours_list, "periods": _json(r["periods"], []),
         "utc_offset": r["utc_offset"], "phone": r["phone"] or "", "website": r["website"] or "",
         "google_maps_url": r["google_maps_url"] or "", "has_google": bool(r["google_place_id"]),
@@ -243,16 +243,16 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
         cur = conn.execute(
             """INSERT INTO places (user_id,destination_id,dest_manual,located,name,lat,lng,saved,
                address,country,city,district,local_name,local_address,photos,google_place_id,google_maps_url,
-               phone,website,rating,rating_count,price_level,hours,periods,utc_offset,place_type,
+               phone,website,rating,rating_count,price_level,hours,periods,utc_offset,place_type,types,
                note,source_url,source_title)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (uid, dest_id, manual, 1 if located else 0, name[:200], lat or 0, lng or 0, today(),
              g.get("address", ""), g.get("country", ""), g.get("hint", ""), g.get("district", ""),
              g.get("local_name", ""), g.get("local_address", ""), json.dumps(g.get("photos", [])),
              g.get("google_place_id", ""), g.get("google_maps_url", "") or _safe_url(body.google_maps_url),
              g.get("phone", ""), g.get("website", ""), g.get("rating", 0), g.get("rating_count", 0),
              g.get("price_level", ""), json.dumps(g.get("hours", [])), json.dumps(g.get("periods", [])),
-             g.get("utc_offset"), g.get("place_type", ""),
+             g.get("utc_offset"), g.get("place_type", ""), json.dumps(g.get("types", [])),
              body.note.strip(), _safe_url(body.source_url), body.source_title.strip()),
         )
         if located and not manual:
@@ -372,10 +372,12 @@ async def refresh_place(place_id: int, user=Depends(current_user)):
     with db() as conn:
         conn.execute(
             """UPDATE places SET google_maps_url=?,phone=?,website=?,rating=?,rating_count=?,price_level=?,
-               hours=?,periods=?,utc_offset=?,photos=?,photo='' WHERE id=? AND user_id=?""",
+               hours=?,periods=?,utc_offset=?,photos=?,photo='',types=? WHERE id=? AND user_id=?""",
             (g["google_maps_url"] or row["google_maps_url"], g["phone"], g["website"], g["rating"],
              g["rating_count"], g["price_level"], json.dumps(g["hours"]), json.dumps(g["periods"]),
-             g["utc_offset"], json.dumps(g["photos"]), place_id, user["id"]),
+             g["utc_offset"], json.dumps(g["photos"]),
+             json.dumps(g["types"]) if g.get("types") else row["types"],  # a place saved before codes were kept gains them
+             place_id, user["id"]),
         )
         return {"place": place_out(conn.execute("SELECT * FROM places WHERE id=?", (place_id,)).fetchone())}
 

@@ -65,7 +65,7 @@ PLACE_COLUMNS = [
     ("phone", "TEXT DEFAULT ''"), ("website", "TEXT DEFAULT ''"),
     ("rating", "REAL DEFAULT 0"), ("rating_count", "INTEGER DEFAULT 0"), ("price_level", "TEXT DEFAULT ''"),
     ("hours", "TEXT DEFAULT ''"), ("periods", "TEXT DEFAULT '[]'"), ("utc_offset", "INTEGER"),
-    ("place_type", "TEXT DEFAULT ''"),
+    ("place_type", "TEXT DEFAULT ''"), ("types", "TEXT DEFAULT '[]'"),
     ("note", "TEXT DEFAULT ''"), ("source_url", "TEXT DEFAULT ''"), ("source_title", "TEXT DEFAULT ''"),
     ("visited", "INTEGER DEFAULT 0"), ("visited_at", "TEXT DEFAULT ''"), ("favorite", "INTEGER DEFAULT 0"),
 ]

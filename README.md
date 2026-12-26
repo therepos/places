@@ -85,10 +85,10 @@ Every destination has a search field above its list. It looks through each place
 
 The button beside it filters the list. Pick one:
 
-- **Food, Shops or Leisure.** Places sorts each place into one of the three from Google's category, such as "Cafe". Leisure holds sights, things to do and places to stay. A place saved without a Google key has no category, so it shows under All only.
+- **Eat, Do, Shop or Stay.** Places sorts each place into one of the four from what Google says it is. Do holds sights and things to do. Anything that fits none, or was saved without a Google key, goes under Other. Only the kinds a destination has are listed.
 - **Favorites** or **Visited.**
 
-While a filter is on, the button is dark and the field searches within it, as in "Search Food".
+While a filter is on, the button is dark, the heading names it, and the field searches within it.
 
 Words of your own go in a place's **Notes**: open the place and tap Notes, or tap what you wrote to change it. A note like "coffee" or "bring visitors" makes the place findable by those words.
 

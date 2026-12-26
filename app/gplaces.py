@@ -12,14 +12,16 @@ TIMEOUT = 10
 # Search list: cheap fields only. Full details are fetched once, when a place is saved.
 SEARCH_MASK = ",".join(
     f"places.{f}" for f in
-    ["id", "displayName", "formattedAddress", "location", "primaryTypeDisplayName", "addressComponents"]
+    ["id", "displayName", "formattedAddress", "location", "primaryTypeDisplayName", "addressComponents", "primaryType", "types"]
 )
 DETAIL_MASK = ",".join([
     "id", "displayName", "formattedAddress", "location", "addressComponents", "primaryTypeDisplayName",
+    "primaryType", "types",  # billed in the tier the fields above are already in
     "googleMapsUri", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount", "priceLevel",
     "regularOpeningHours", "utcOffsetMinutes", "photos",
 ])
 REFRESH_MASK = ",".join([
+    "primaryType", "types",
     "googleMapsUri", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount", "priceLevel",
     "regularOpeningHours", "utcOffsetMinutes", "photos",
 ])
@@ -142,15 +144,29 @@ def _slim(p):
         "address": address,
         "lat": loc.get("latitude"), "lng": loc.get("longitude"),
         "place_type": (p.get("primaryTypeDisplayName") or {}).get("text", ""),
+        "types": type_codes(p),
         "district": parts["district"] or parts["locality"],
         "country": parts["country"], "country_code": parts["country_code"],
         "hint": destination_hint(parts),
     }
 
 
+TYPE_CODE = re.compile(r"^[a-z0-9_]{1,60}$")
+
+
+def type_codes(p):
+    """Google's codes for what a place is, such as "cafe" or "lodging". The main one comes first."""
+    seen = []
+    for code in [p.get("primaryType"), *(p.get("types") or [])]:
+        if isinstance(code, str) and TYPE_CODE.match(code) and code not in seen:
+            seen.append(code)
+    return seen[:30]
+
+
 def _extras(p):
     hours = p.get("regularOpeningHours") or {}
     return {
+        "types": type_codes(p),
         "google_maps_url": p.get("googleMapsUri", ""),
         "phone": p.get("internationalPhoneNumber", ""),
         "website": p.get("websiteUri", ""),
