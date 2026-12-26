@@ -112,8 +112,12 @@ export default function PlaceView({ place, panel = false, onClose }) {
           {(place.address || place.local_address) && (
             <div>
               <dt><Icon name="pin" /><span className="sr">Address</span></dt>
-              <dd>{place.address}{place.local_address && <small lang="und">{place.local_address}</small>}</dd>
-              <button className="text-btn" onClick={copy}>Copy</button>
+              {/* Tapping the address copies it. Directions, above, is the way to the map. */}
+              <dd>
+                <button className="copy-address" onClick={copy} aria-label={`Copy the address: ${place.address || place.local_address}`}>
+                  {place.address}{place.local_address && <small lang="und">{place.local_address}</small>}
+                </button>
+              </dd>
             </div>
           )}
           {place.phone && <div><dt><Icon name="phone" /><span className="sr">Phone</span></dt><dd><a href={`tel:${place.phone.replace(/[^+\d]/g, "")}`}>{place.phone}</a></dd></div>}
