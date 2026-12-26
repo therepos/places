@@ -10,6 +10,10 @@ import PlaceView from "./PlaceView.jsx";
 
 const MAP_NAMES = { google: "Google Maps", amap: "Amap", apple: "Apple Maps" };
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// On a wide screen the list can be put away to give the map the room. It stays that way from one
+// destination to the next, until the page is loaded again.
+let listPutAway = false;
+
 /** What the list can be narrowed to: a kind of place, your favorites, or where you have been. */
 const SHOWS = { all: "", ...Object.fromEntries(KINDS), fav: "Favorites", visited: "Visited" };
 
@@ -17,6 +21,8 @@ export default function Destination({ id, wide, selectedId }) {
   const app = useApp();
   const dest = app.data.destinations.find((d) => d.id === id);
   const [show, setShow] = useState("all"); // a key of SHOWS
+  const [listHidden, setListHidden] = useState(listPutAway);
+  const hideList = (hide) => { listPutAway = hide; setListHidden(hide); if (hide) setPicked(null); };
   const [me, setMe] = useState(null);
   const [locating, setLocating] = useState(false);
   const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "start" | "move" | "delete" | "filter"
@@ -285,11 +291,15 @@ export default function Destination({ id, wide, selectedId }) {
   ) : !wide ? <Tabs path={`/d/${id}`} /> : null;
 
   return (
-    <div className={`dest-page${selected && wide ? " has-panel" : ""}`}>
+    <div className={`dest-page${selected && wide ? " has-panel" : ""}${wide && listHidden ? " list-hidden" : ""}`}>
       <div className="dest-map">
         <MapView places={pins} selectedId={selectedId} onSelect={onSelect} me={me || (planned && plan.start === "me" ? plan.here : null)} onLocate={locate} locating={locating} tiles={app.meta.tiles}
           padRight={wide && selected ? 400 : 0} centre={centre} route={route} />
         {!wide && <button className="map-btn back" onClick={() => goBack("/")} aria-label="Back to destinations"><Icon name="back" /></button>}
+        {wide && (
+          <button className="map-btn back" onClick={() => hideList(!listHidden)} aria-expanded={!listHidden}
+            aria-label={listHidden ? "Show the list" : "Hide the list"}><Icon name={listHidden ? "chevron" : "back"} /></button>
+        )}
         {wide && selected && (
           <aside className="place-panel" aria-label={selected.name}>
             <PlaceView place={selected} panel onClose={() => navigate(`/d/${id}`, { replace: true })} />
