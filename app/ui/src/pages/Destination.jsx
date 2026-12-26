@@ -54,11 +54,13 @@ export default function Destination({ id, wide, selectedId }) {
       });
       todo = [...stops, ...todo.filter((p) => !stops.some((s) => s.id === p.id))];
     }
+    // Every place has a number, running down the list. While a route is showing, only its stops do.
     let n = 0;
     return {
       todo: todo.map((p) => ({ ...p, num: !stops.length || p.stop ? ++n : null })),
       // Favorites first, so the places worth going back to are the first thing seen.
-      visited: withDistance.filter((p) => p.visited).sort((a, b) => b.favorite - a.favorite || order(a, b)),
+      visited: withDistance.filter((p) => p.visited).sort((a, b) => b.favorite - a.favorite || order(a, b))
+        .map((p) => ({ ...p, num: stops.length ? null : ++n })),
       stops, total,
     };
   }, [all, me, drawn, plan]);
@@ -70,18 +72,19 @@ export default function Destination({ id, wide, selectedId }) {
   const listed = useMemo(() => {
     if (!narrowed) return everything;
     const fits = (p) => show === "all" || (show === "fav" ? p.favorite : show === "visited" ? p.visited : kindOf(p) === show);
+    const left = everything.filter((p) => fits(p) && placeMatches(p, asked));
+    // A route keeps its own numbers while any of its stops is in view. Otherwise the numbers run over what is left.
     let n = 0;
-    return everything.filter((p) => fits(p) && placeMatches(p, asked)).map((p) => (p.visited || planned ? p : { ...p, num: ++n }));
-  }, [everything, narrowed, show, asked, planned]);
+    return left.some((p) => p.stop) ? left : left.map((p) => ({ ...p, num: ++n }));
+  }, [everything, narrowed, show, asked]);
   const numbered = useMemo(() => new Map(narrowed ? listed.map((p) => [p.id, p.num]) : []), [narrowed, listed]);
 
   const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located).map((p) => ({
     ...drawn(p),
     num: numbered.has(p.id) ? numbered.get(p.id) : p.num,
+    // One colour says it all: yellow a favorite, grey visited, dark still to visit. A dot has no number.
     look: picking ? (picked.includes(p.id) ? "picked" : "dot")
-      : narrowed && !numbered.has(p.id) ? "dot"
-      : p.visited ? (p.favorite ? "fav" : "visited")
-      : planned && !p.stop ? "dot" : "",
+      : `${(narrowed ? numbered.get(p.id) : p.num) == null ? "dot " : ""}${p.favorite ? "fav" : p.visited ? "visited" : ""}`.trim(),
   })).concat(planned && !picking && plan.start === "point" && plan.here ? [{ id: -1, name: plan.label, lat: plan.here.lat, lng: plan.here.lng, look: "start" }] : []),
   [todo, visited, drawn, picking, picked, planned, plan, narrowed, numbered]);
   // The route steps aside while the list is narrowed to places that are not on it.
@@ -127,7 +130,11 @@ export default function Destination({ id, wide, selectedId }) {
   const markVisited = async (p) => {
     await app.setVisited(p.id, true);
     app.notify("Visited", { label: "Undo", run: () => app.setVisited(p.id, false) },
-      { icon: "star", label: "Favorite", run: () => { app.setFavorite(p.id, true); app.notify("Favorite"); } });
+      p.favorite ? undefined : { icon: "star", label: "Favorite", run: () => { app.setFavorite(p.id, true); app.notify("Favorite"); } });
+  };
+  const markToVisit = async (p) => {
+    await app.setVisited(p.id, false);
+    app.notify("To visit", { label: "Undo", run: () => app.setVisited(p.id, true) });
   };
   const bulk = async (action, where) => {
     const ids = chosen.map((p) => p.id);
@@ -202,14 +209,14 @@ export default function Destination({ id, wide, selectedId }) {
   const row = (p) => {
     const state = openState(p);
     const on = picking && picked.includes(p.id);
-    // The circle at the left says where a place stands, and tapping it steps it on or back:
-    // a number becomes visited, a tick goes back to visit, a star stops being a favorite.
+    // The circle at the left carries the place's number, and its colour says where the place stands:
+    // yellow a favorite, grey visited, dark still to visit. Tapping it switches visited on or off.
+    const tone = p.favorite ? " fav" : p.visited ? " visited" : "";
     const lead = picking
       ? <span className={`box${on ? " on" : ""}`} aria-hidden="true">{on && <Icon name="check" size={15} />}</span>
-      : p.visited && p.favorite ? <button className="num fav" onClick={() => { app.setFavorite(p.id, false); app.notify("Unfavorited", { label: "Undo", run: () => app.setFavorite(p.id, true) }); }} aria-label={`Remove favorite: ${p.name}`}><Icon name="starFill" size={14} /></button>
-      : p.visited ? <button className="num visited" onClick={() => { app.setVisited(p.id, false); app.notify("To visit", { label: "Undo", run: () => app.setVisited(p.id, true) }); }} aria-label={`Mark ${p.name} to visit`}><Icon name="check" size={13} /></button>
-      : p.num == null ? <span className="num off" aria-hidden="true" />
-      : <button className="num" onClick={() => markVisited(p)} aria-label={`Mark ${p.name} visited`}>{p.num}</button>;
+      : p.num == null ? <span className={`num off${tone}`} aria-hidden="true" />
+      : <button className={`num${tone}`} onClick={() => (p.visited ? markToVisit(p) : markVisited(p))}
+          aria-label={p.visited ? `Mark ${p.name} to visit` : `Mark ${p.name} visited`}>{p.num}</button>;
     const text = (
       <>
         <span className="t">
