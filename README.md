@@ -85,15 +85,19 @@ On a phone, the back button closes whatever is open first: a sheet, then selecti
 
 ### Visited and favorites
 
-A destination is one list. Places still to visit come first, numbered. Visited ones follow in grey, favorites first.
+A destination is one list. Places still to visit come first. Visited ones follow, with their words in grey.
 
-The circle at the left of a place shows where it stands, and tapping it changes that:
+Every place has a number, in the list and on the map. Its colour says where the place stands:
 
-- **A number.** Tap it once you have been there. The place moves down to Visited, and drops off a route if it was on one. The message that follows offers a star to make it a favorite.
-- **A tick.** Visited. Tap it to put the place back among those to visit.
-- **A star.** A favorite. Tap it to make it an ordinary visited place again.
+- **Dark.** Still to visit.
+- **Yellow.** A favorite, visited or not.
+- **Grey.** Visited.
 
-The star beside a place's name, on its own page, also makes it a favorite. To see only your favorites, such as when someone asks where to go, use the filter.
+Tap a number to switch visited on or off. A place you mark visited moves down the list, and drops off a route if it was on one. The message that follows offers a star to make it a favorite.
+
+A favorite is also made with the star beside a place's name, on its own page, or by ticking several places and tapping **Favorite**. To see only your favorites, such as when someone asks where to go, use the filter.
+
+While a route is showing, only its stops have numbers. Every other place is a small dot.
 
 ### Backup
 

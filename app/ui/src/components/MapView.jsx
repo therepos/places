@@ -4,15 +4,14 @@ import Icon from "./Icon.jsx";
 
 const CHECK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 
-const STAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.900L12 16.900l-5.300 2.800 1.100-5.900L3.500 9.700l5.900-.800z"/></svg>';
 
-/** `p.look` overrides the usual pin: "picked" (ticked while selecting), "dot" (not part of what is being
- *  shown, such as a place left off the route), "fav" (visited and a favorite) or "start" (where a route
- *  begins, when that is not one of its stops). */
+/** `p.look` is the pin's classes. Colour: "fav" (a favorite), "visited", or neither for a place still to
+ *  visit. Shape: "dot" (no number: not part of what is being shown, such as a place left off the route),
+ *  "picked" (ticked while selecting) or "start" (where a route begins, when that is not one of its stops). */
 function pinIcon(p, selected) {
   const look = p.look || (p.visited ? "visited" : "");
   const cls = `pin${look ? ` ${look}` : ""}${selected ? " selected" : ""}`;
-  const inside = look === "picked" || look === "visited" ? CHECK : look === "fav" ? STAR : look === "dot" || look === "start" ? "" : p.num ?? "";
+  const inside = look === "picked" ? CHECK : /\b(dot|start)\b/.test(look) ? "" : p.num ?? "";
   return L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14], html: `<div class="${cls}">${inside}</div>` });
 }
 
