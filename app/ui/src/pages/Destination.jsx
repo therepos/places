@@ -72,9 +72,11 @@ export default function Destination({ id, wide, selectedId }) {
   const listed = useMemo(() => {
     if (!narrowed) return everything;
     const fits = (p) => show === "all" || (show === "fav" ? p.favorite : show === "visited" ? p.visited : kindOf(p) === show);
+    const left = everything.filter((p) => fits(p) && placeMatches(p, asked));
+    // A route keeps its own numbers while any of its stops is in view. Otherwise the numbers run over what is left.
     let n = 0;
-    return everything.filter((p) => fits(p) && placeMatches(p, asked)).map((p) => (planned ? p : { ...p, num: ++n }));
-  }, [everything, narrowed, show, asked, planned]);
+    return left.some((p) => p.stop) ? left : left.map((p) => ({ ...p, num: ++n }));
+  }, [everything, narrowed, show, asked]);
   const numbered = useMemo(() => new Map(narrowed ? listed.map((p) => [p.id, p.num]) : []), [narrowed, listed]);
 
   const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located).map((p) => ({
@@ -82,7 +84,7 @@ export default function Destination({ id, wide, selectedId }) {
     num: numbered.has(p.id) ? numbered.get(p.id) : p.num,
     // One colour says it all: yellow a favorite, grey visited, dark still to visit. A dot has no number.
     look: picking ? (picked.includes(p.id) ? "picked" : "dot")
-      : `${(narrowed && !numbered.has(p.id)) || p.num == null ? "dot " : ""}${p.favorite ? "fav" : p.visited ? "visited" : ""}`.trim(),
+      : `${(narrowed ? numbered.get(p.id) : p.num) == null ? "dot " : ""}${p.favorite ? "fav" : p.visited ? "visited" : ""}`.trim(),
   })).concat(planned && !picking && plan.start === "point" && plan.here ? [{ id: -1, name: plan.label, lat: plan.here.lat, lng: plan.here.lng, look: "start" }] : []),
   [todo, visited, drawn, picking, picked, planned, plan, narrowed, numbered]);
   // The route steps aside while the list is narrowed to places that are not on it.
