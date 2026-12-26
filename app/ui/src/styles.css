@@ -283,7 +283,9 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .dest-bar.acts button:disabled { color: var(--soft); opacity: .55; }
 .dest-bar.route { gap: 8px; padding-left: 16px; padding-right: 16px; }
 .dest-bar.route .btn.add { flex: 1; }
-.dest-bar.route .btn.ghost { border-color: var(--ink); }
+.dest-bar.route .btn.ghost { border-color: var(--ink); padding-left: 16px; padding-right: 16px; }
+.route-list .opt { color: var(--ink); } .route-list .opt > .icon { color: var(--soft); flex-shrink: 0; margin-left: auto; }
+.page.routes .list-head { margin-top: 22px; }
 .shell.wide .dest-bar { position: sticky; margin: 12px -20px -40px; padding-bottom: 0; }
 .route-line { stroke: var(--ink); fill: none; }
 .toast-icon { width: 40px; height: 40px; margin: -8px -6px; display: inline-flex; align-items: center; justify-content: center; }

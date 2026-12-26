@@ -60,13 +60,24 @@ Directions open in Amap for places in mainland China and in Google Maps everywhe
 
 In a destination, hold a place, or open the three-dot menu and tap **Select**. Tick the places you want. The bar at the bottom then offers:
 
-- **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. The route is saved with the destination and shows on all your devices until you tap **Clear**. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
+- **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
 - **Visited.** Marks the ticked places as visited. It reads **To visit** when all of them already are.
 - **Favorite.** Stars the ticked places. It reads **Unfavorite** when all of them already are.
 - **Move.** Sends them to another destination, or a new one. Moving every place out merges the two destinations.
 - **Delete.** Asks once, then removes them.
 
 Distances are straight lines, so the real walk is somewhat longer.
+
+### Routes
+
+Every route you make is kept, on all your devices, under the **Routes** tab. A destination can hold several, such as one for each day.
+
+- **Open one** from the Routes tab. Its destination opens with that route showing.
+- **Name it.** A route starts as "Route 1". While it is showing, open the three-dot menu and tap **Rename route**.
+- **Done** marks every stop visited and lets the route go.
+- **Clear** lets the route go and marks nothing.
+
+A stop you mark visited drops off its route, and a route with no stop left is finished and leaves the list. Opening a destination from Destinations shows all its places, with no route.
 
 ### Find a place, and notes
 

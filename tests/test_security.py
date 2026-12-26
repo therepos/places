@@ -129,7 +129,7 @@ def test_users_cannot_reach_each_others_data(alice, bob, fake_google):
     pid, did = place["place"]["id"], place["destination"]["id"]
     item = alice.post("/api/inbox", data={"url": "https://instagram.com/p/x", "words": "secret"}).json()["item"]
 
-    assert bob.get("/api/state").json() == {"destinations": [], "places": [], "inbox": []}
+    assert bob.get("/api/state").json() == {"destinations": [], "places": [], "inbox": [], "routes": []}
     for method, path, body in [
         ("PATCH", f"/api/places/{pid}", {"note": "hacked"}), ("DELETE", f"/api/places/{pid}", None),
         ("POST", f"/api/places/{pid}/refresh", None), ("GET", f"/api/places/{pid}/photo", None),

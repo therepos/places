@@ -19,8 +19,8 @@ MAP_APPS = ("google", "amap", "apple")
 @router.get("/export")
 def export(user=Depends(current_user)):
     with db() as conn:
-        # A route refers to places by their ids on this server, which a restore does not keep, so it stays behind.
-        dests = {r["id"]: {k: v for k, v in dest_out(r).items() if k != "route"}
+        # Saved routes stay behind: they refer to places by their ids on this server, which a restore does not keep.
+        dests = {r["id"]: dest_out(r)
                  for r in conn.execute("SELECT * FROM destinations WHERE user_id=?", (user["id"],))}
         places = []
         for r in conn.execute("SELECT * FROM places WHERE user_id=? ORDER BY id", (user["id"],)):

@@ -8,7 +8,7 @@ import { navigate } from "./router.jsx";
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-const EMPTY = { destinations: [], places: [], inbox: [] };
+const EMPTY = { destinations: [], places: [], inbox: [], routes: [] };
 
 /** Photos and inbox images are cached for offline use. Never let them outlive the session they belong to. */
 function clearPrivateCaches() {
@@ -57,7 +57,7 @@ export function AppProvider({ children }) {
 
   const applyState = useCallback((next, uid) => {
     // Commit before returning, so a caller that navigates next sees the new data.
-    flushSync(() => setData(next));
+    flushSync(() => setData({ ...EMPTY, ...next })); // a server from before routes leaves them out
     write(stateKey(uid), next);
   }, []);
 
@@ -113,7 +113,7 @@ export function AppProvider({ children }) {
           setUser(me.user);
           write(USER_KEY, me.user);
           write(LAST_USER_KEY, me.user.id);
-          setData(read(stateKey(me.user.id)) || EMPTY);
+          setData({ ...EMPTY, ...read(stateKey(me.user.id)) });
           // The share landing page handles the capture it was opened for.
           if (location.pathname !== "/share") await flushOutbox();
           await refresh(me.user.id);
@@ -122,7 +122,7 @@ export function AppProvider({ children }) {
         const cached = read(USER_KEY);
         if (cached) {
           setUser(cached);
-          setData(read(stateKey(cached.id)) || EMPTY);
+          setData({ ...EMPTY, ...read(stateKey(cached.id)) });
           setMeta((m) => ({ ...m, ...(read("places:meta") || {}) }));
           setPending((await outbox.all()).length);
         }
@@ -174,7 +174,7 @@ export function AppProvider({ children }) {
       write(LAST_USER_KEY, res.user.id);
       setUser(res.user);
       write(USER_KEY, res.user);
-      setData(read(stateKey(res.user.id)) || EMPTY);
+      setData({ ...EMPTY, ...read(stateKey(res.user.id)) });
       await flushOutbox();
       await refresh(res.user.id);
     },
@@ -237,8 +237,12 @@ export function AppProvider({ children }) {
     },
     /** One action on several places: "visited", "unvisited", "delete", or "move" with where to. */
     bulkPlaces: (ids, action, where) => act(() => api("/places/bulk", { method: "POST", body: { ids, action, ...where } })),
-    saveRoute: (destId, route) => act(() => api(`/destinations/${destId}/route`, { method: "PUT", body: route })),
-    removeRoute: (destId) => act(() => api(`/destinations/${destId}/route`, { method: "DELETE" })),
+    /** Keep a route in a destination. Answers { route }, with the id and name it was given. */
+    saveRoute: (destId, route) => act(() => api(`/destinations/${destId}/routes`, { method: "POST", body: route })),
+    removeRoute: (routeId) => act(() => api(`/routes/${routeId}`, { method: "DELETE" })),
+    renameRoute: (routeId, name) => act(() => api(`/routes/${routeId}`, { method: "PATCH", body: { name } })),
+    /** The route was walked: its stops become visited and it goes. Answers { visited: [place ids] }. */
+    finishRoute: (routeId) => act(() => api(`/routes/${routeId}/done`, { method: "POST" })),
     deletePlace: (id) => act(() => api(`/places/${id}`, { method: "DELETE" })),
     refreshPlace: (id) => act(() => api(`/places/${id}/refresh`, { method: "POST" })),
     updateDestination: (id, body) => act(() => api(`/destinations/${id}`, { method: "PATCH", body })),
