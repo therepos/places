@@ -278,12 +278,9 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .route-go { margin-top: 14px; }
 /* One bar at the bottom of a destination. It holds the two tabs, the actions for ticked places, or the route. */
 .dest-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; display: flex; align-items: center; min-height: 68px; background: var(--bg); border-top: 1px solid var(--line); padding-bottom: var(--safe-b); }
-.dest-bar.acts button { flex: 1; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink); }
+.dest-bar.acts button, .dest-bar.acts a { flex: 1; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink); }
 .dest-bar.acts button.danger { color: var(--danger); }
 .dest-bar.acts button:disabled { color: var(--soft); opacity: .55; }
-.dest-bar.route { gap: 8px; padding-left: 16px; padding-right: 16px; }
-.dest-bar.route .btn.add { flex: 1; }
-.dest-bar.route .btn.ghost { border-color: var(--ink); padding-left: 16px; padding-right: 16px; }
 .route-list .opt { color: var(--ink); } .route-list .opt > .icon { color: var(--soft); flex-shrink: 0; margin-left: auto; }
 .page.routes .list-head { margin-top: 22px; }
 .shell.wide .dest-bar { position: sticky; margin: 12px -20px -40px; padding-bottom: 0; }
@@ -344,6 +341,11 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .sheet { width: 100%; max-width: 520px; max-height: 88dvh; overflow-y: auto; background: var(--bg); border-radius: 24px 24px 0 0;
   padding: 16px 18px calc(22px + var(--safe-b)); animation: up .2s ease-out; }
 .sheet:focus { outline: none; }
+/* A tall sheet starts near the top and ends where the keyboard begins, so what is typed and found stays in view. */
+.sheet-wrap.tall { align-items: flex-start; padding-top: 44px; }
+.sheet.tall { height: calc(var(--free, 100dvh) - 44px); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
+.sheet.tall .sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.sheet.tall .route-go { flex-shrink: 0; }
 .sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .sheet-head h2 { font-weight: 500; font-size: 20px; letter-spacing: -.2px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opt { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 2px; border-bottom: 1px solid var(--line); min-height: 58px; }
@@ -359,6 +361,8 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 @media (min-width: 900px) {
   .sheet-wrap { align-items: center; }
   .sheet { border-radius: 24px; padding-bottom: 22px; border: 1px solid var(--line); }
+  .sheet-wrap.tall { align-items: center; padding-top: 0; }
+  .sheet.tall { height: min(640px, 82vh); }
 }
 
 /* ── inbox, find, add ───────────────────────── */

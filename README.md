@@ -60,7 +60,7 @@ Directions open in Amap for places in mainland China and in Google Maps everywhe
 
 In a destination, hold a place, or open the three-dot menu and tap **Select**. Tick the places you want. The bar at the bottom then offers:
 
-- **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
+- **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The sheet for choosing it takes most of the screen, so what you type and what is found stay above the keyboard. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
 - **Visited.** Marks the ticked places as visited. It reads **To visit** when all of them already are.
 - **Favorite.** Stars the ticked places. It reads **Unfavorite** when all of them already are.
 - **Move.** Sends them to another destination, or a new one. Moving every place out merges the two destinations.
@@ -70,14 +70,18 @@ Distances are straight lines, so the real walk is somewhat longer.
 
 ### Routes
 
-Every route you make is kept, on all your devices, under the **Routes** tab. A destination can hold several, such as one for each day.
+After you tick places and tap **Route**, the new route is shown by itself: only its stops, in order.
 
-- **Open one** from the Routes tab. Its destination opens with that route showing.
-- **Name it.** A route starts as "Route 1". While it is showing, open the three-dot menu and tap **Rename route**.
-- **Done** marks every stop visited and lets the route go.
-- **Clear** lets the route go and marks nothing.
+- **Save** keeps it. It asks for a name, offered as "Route 1", which you can type over.
+- **Cancel** throws it away. Nothing is kept until you save.
 
-A stop you mark visited drops off its route, and a route with no stop left is finished and leaves the list. Opening a destination from Destinations shows all its places, with no route.
+Saved routes live under the **Routes** tab, on all your devices. A destination can hold several, such as one for each day. Open one from the tab and its bar offers:
+
+- **Google Maps**, or your map app, which opens the route.
+- **Done.** Marks every stop visited and lets the route go.
+- **Delete.** Lets the route go and marks nothing.
+
+The three-dot menu on a route renames it, or opens its destination. A stop you mark visited drops off its route, and a route with no stop left is finished and leaves the list.
 
 ### Find a place, and notes
 
