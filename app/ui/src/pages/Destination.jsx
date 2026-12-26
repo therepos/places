@@ -10,6 +10,10 @@ import PlaceView from "./PlaceView.jsx";
 
 const MAP_NAMES = { google: "Google Maps", amap: "Amap", apple: "Apple Maps" };
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// A route that has been worked out but not saved yet, by destination. It lasts until it is saved, cancelled
+// or the page is loaded again.
+const drafts = new Map();
+
 // On a wide screen the list can be put away to give the map the room. It stays that way from one
 // destination to the next, until the page is loaded again.
 let listPutAway = false;
@@ -26,7 +30,7 @@ export default function Destination({ id, wide, selectedId }) {
   const hideList = (hide) => { listPutAway = hide; setListHidden(hide); if (hide) setPicked(null); };
   const [me, setMe] = useState(null);
   const [locating, setLocating] = useState(false);
-  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "route-name" | "start" | "move" | "delete" | "filter"
+  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "route-menu" | "route-name" | "route-save" | "start" | "move" | "delete" | "filter"
   const [picked, setPicked] = useState(null); // null, or the ids ticked while selecting
   const picking = picked !== null;
   const [text, setText] = useState(""); // what is typed in the search field
@@ -38,7 +42,8 @@ export default function Destination({ id, wide, selectedId }) {
   const country = dest ? countryOf(dest, all) : "";
   // A destination can hold several routes. The one named in the address is the one showing.
   const { query } = useLocation();
-  const plan = app.data.routes.find((r) => r.id === Number(query.get("route")) && r.destination_id === id) || null; // { id, name, ids, start: "me" | "point" | place id, here, label }
+  const plan = (query.get("route") === "new" ? drafts.get(id) : app.data.routes.find((r) => r.id === Number(query.get("route")) && r.destination_id === id)) || null; // { id, name, ids, start: "me" | "point" | place id, here, label }
+  const draft = plan?.id === "new";
   const routeQuery = plan ? `?route=${plan.id}` : "";
   const fromPoint = plan && (plan.start === "me" || plan.start === "point") && plan.here; // the route leaves from a point, not a stop
 
@@ -78,27 +83,28 @@ export default function Destination({ id, wide, selectedId }) {
   // One list: places to visit, then the ones already visited. A kind, Favorites, Visited or a search narrows
   // it and the map together. The numbers then run over what is left, unless a route has given them out.
   const everything = useMemo(() => [...todo, ...visited], [todo, visited]);
-  const narrowed = show !== "all" || asked !== "";
+  // A route is a screen of its own: only its stops, in order, with no search or filter.
+  const narrowed = !planned && (show !== "all" || asked !== "");
   const listed = useMemo(() => {
+    if (planned) return todo.filter((p) => p.stop);
     if (!narrowed) return everything;
     const fits = (p) => show === "all" || (show === "fav" ? p.favorite : show === "visited" ? p.visited : kindOf(p) === show);
     const left = everything.filter((p) => fits(p) && placeMatches(p, asked));
     // A route keeps its own numbers while any of its stops is in view. Otherwise the numbers run over what is left.
     let n = 0;
     return left.some((p) => p.stop) ? left : left.map((p) => ({ ...p, num: ++n }));
-  }, [everything, narrowed, show, asked]);
+  }, [everything, todo, planned, narrowed, show, asked]);
   const numbered = useMemo(() => new Map(narrowed ? listed.map((p) => [p.id, p.num]) : []), [narrowed, listed]);
 
-  const pins = useMemo(() => [...todo, ...visited].filter((p) => p.located).map((p) => ({
+  const pins = useMemo(() => (planned ? listed : everything).filter((p) => p.located).map((p) => ({
     ...drawn(p),
     num: numbered.has(p.id) ? numbered.get(p.id) : p.num,
     // One colour says it all: yellow a favorite, grey visited, dark still to visit. A dot has no number.
     look: picking ? (picked.includes(p.id) ? "picked" : "dot")
       : `${(narrowed ? numbered.get(p.id) : p.num) == null ? "dot " : ""}${p.favorite ? "fav" : p.visited ? "visited" : ""}`.trim(),
   })).concat(planned && !picking && plan.start === "point" && plan.here ? [{ id: -1, name: plan.label, lat: plan.here.lat, lng: plan.here.lng, look: "start" }] : []),
-  [todo, visited, drawn, picking, picked, planned, plan, narrowed, numbered]);
-  // The route steps aside while the list is narrowed to places that are not on it.
-  const routeOn = planned && (!narrowed || listed.some((p) => p.stop));
+  [everything, listed, drawn, picking, picked, planned, plan, narrowed, numbered]);
+  const routeOn = planned;
   const route = useMemo(() => (routeOn && !picking ? [...(fromPoint ? [fromPoint] : []), ...stops.map(drawn)] : null), [routeOn, picking, fromPoint, stops, drawn]);
   const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
 
@@ -134,7 +140,7 @@ export default function Destination({ id, wide, selectedId }) {
   const allFavorite = chosen.length > 0 && chosen.every((p) => p.favorite);
   // Holding a row starts selecting with that row ticked. The tap that follows the hold must not open the place.
   const press = (pid) => (e) => {
-    if (picking || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (planned || picking || (e.pointerType === "mouse" && e.button !== 0)) return; // a route is not a place to select from
     hold.current = { fired: false, touch: e.pointerType !== "mouse", timer: setTimeout(() => { hold.current.fired = true; startPicking(pid); }, 550) };
   };
   const release = () => clearTimeout(hold.current.timer);
@@ -179,11 +185,30 @@ export default function Destination({ id, wide, selectedId }) {
     const ids = suggestOrder(points, first);
     setMenu(null);
     stopPicking();
-    showRoute(await app.saveRoute(id, from.kind === "place" ? { ids: [start, ...ids], start }
-      : { ids, here: { lat: first.lat, lng: first.lng }, label: from.kind === "point" ? from.name : "" }));
+    // Nothing is saved yet: the route is shown first, to be saved or cancelled.
+    drafts.set(id, { id: "new", destination_id: id, name: "New route", label: "", here: null,
+      ...(from.kind === "place" ? { ids: [start, ...ids], start }
+        : { ids, start: from.kind === "point" ? "point" : "me", here: { lat: first.lat, lng: first.lng }, label: from.kind === "point" ? from.name : "" }) });
+    navigate(`/d/${id}?route=new`);
   };
-  // A route that was just kept is shown, unless the person has moved on to another screen meanwhile.
-  const showRoute = (saved) => { if (saved && location.pathname === `/d/${id}`) navigate(`/d/${id}?route=${saved.route.id}`, { replace: true }); };
+  const again = (old) => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "", name: old.name } : { ids: old.ids, start: old.start, name: old.name });
+  // The name a new route is offered: the first "Route N" this destination is not using.
+  const nextName = () => {
+    const taken = new Set(app.data.routes.filter((r) => r.destination_id === id).map((r) => r.name.toLowerCase()));
+    let n = 1;
+    while (taken.has(`route ${n}`)) n += 1;
+    return `Route ${n}`;
+  };
+  const saveDraft = async (name) => {
+    const res = await again({ ...plan, name });
+    if (!res) return false;
+    drafts.delete(id);
+    navigate(`/d/${id}?route=${res.route.id}`, { replace: true });
+    app.notify("Saved in Routes");
+    return true;
+  };
+  const cancelDraft = () => { drafts.delete(id); goBack(`/d/${id}`); };
+  const restore = async (old) => { if (await again(old)) app.notify("Back in Routes"); };
   const routeFrom = (from) => {
     if (from.kind !== "me") return makeRoute(from);
     if (!navigator.geolocation) return app.notify("This device cannot share its location. Pick a place to start from.");
@@ -200,20 +225,19 @@ export default function Destination({ id, wide, selectedId }) {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
-  const again = (old) => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "", name: old.name } : { ids: old.ids, start: old.start, name: old.name });
   const removeRoute = async () => {
     const old = plan;
     if (!(await app.removeRoute(old.id))) return;
-    navigate(`/d/${id}`, { replace: true });
-    app.notify("Cleared", { label: "Undo", run: async () => showRoute(await again(old)) });
+    goBack("/routes");
+    app.notify("Deleted", { label: "Undo", run: () => restore(old) });
   };
   // The route was walked: every stop becomes visited, and the route goes.
   const finishRoute = async () => {
     const old = plan;
     const res = await app.finishRoute(old.id);
     if (!res) return;
-    navigate(`/d/${id}`, { replace: true });
-    app.notify(`${res.visited.length} visited`, { label: "Undo", run: async () => { await app.bulkPlaces(res.visited, "unvisited"); showRoute(await again(old)); } });
+    goBack("/routes");
+    app.notify(`${res.visited.length} visited`, { label: "Undo", run: async () => { await app.bulkPlaces(res.visited, "unvisited"); restore(old); } });
   };
   // Google Maps takes a whole route in one link. Other map apps take one destination, so they get the next stop.
   const mapsApp = mapsAppFor({ destChoice: dest?.maps_app, usual: app.user?.prefs?.maps_app, country });
@@ -299,13 +323,18 @@ export default function Destination({ id, wide, selectedId }) {
       <button disabled={!chosen.length} onClick={() => setMenu("move")}><Icon name="move" size={22} />Move</button>
       <button className="danger" disabled={!chosen.length} onClick={() => setMenu("delete")}><Icon name="trash" size={22} />Delete</button>
     </div>
-  ) : routeOn ? (
-    <div className="dest-bar route" role="toolbar" aria-label="Route">
-      {mapsApp === "google"
-        ? <a className="btn add" href={routeUrl(fromPoint ? stops : stops.slice(1), plan.start === "point" ? plan.here : fromPoint ? null : stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Google Maps</a>
-        : <a className="btn add" href={directionsUrl(mapsApp, stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> {MAP_NAMES[mapsApp]}</a>}
-      <button className="btn ghost" onClick={finishRoute}>Done</button>
-      <button className="btn ghost" onClick={removeRoute}>Clear</button>
+  ) : planned && draft ? (
+    <div className="dest-bar acts route" role="toolbar" aria-label="New route">
+      <button onClick={() => setMenu("route-save")}><Icon name="check" size={22} />Save</button>
+      <button onClick={cancelDraft}><Icon name="x" size={22} />Cancel</button>
+    </div>
+  ) : planned ? (
+    <div className="dest-bar acts route" role="toolbar" aria-label="Route">
+      {/* Google Maps takes the whole route. Other map apps take one place, so they get the next stop. */}
+      <a href={mapsApp === "google" ? routeUrl(fromPoint ? stops : stops.slice(1), plan.start === "point" ? plan.here : fromPoint ? null : stops[0]) : directionsUrl(mapsApp, stops[0])}
+        target="_blank" rel="noopener noreferrer"><Icon name="nav" size={22} />{MAP_NAMES[mapsApp]}</a>
+      <button onClick={finishRoute}><Icon name="check" size={22} />Done</button>
+      <button className="danger" onClick={removeRoute}><Icon name="trash" size={22} />Delete</button>
     </div>
   ) : !wide ? <Tabs path={`/d/${id}`} /> : null;
 
@@ -329,12 +358,13 @@ export default function Destination({ id, wide, selectedId }) {
       <section className="dest-list" aria-label={`Places in ${dest.name}`}>
         <header className="dest-head">
           <div>
-            {country && country !== dest.name && <span className="over">{country}</span>}
-            <h1>{dest.name}</h1>
+            {/* A route is headed by its own name, with the destination above it. */}
+            {planned ? <span className="over">{dest.name}</span> : country && country !== dest.name && <span className="over">{country}</span>}
+            <h1>{planned ? plan.name : dest.name}</h1>
             <p aria-live="polite">{picking
               ? `${chosen.length} selected`
               : narrowed ? `${SHOWS[show] ? `${SHOWS[show]} · ` : ""}${listed.length} of ${count(all.length, "place", "places")}`
-              : planned ? `${plan.name} · ${count(stops.length, "stop", "stops")} · ${formatKm(total, app.units)}`
+              : planned ? `${count(stops.length, "stop", "stops")} · ${formatKm(total, app.units)}`
               : `${count(all.length, "place", "places")} · ${me ? "nearest first" : "newest first"}`}</p>
           </div>
           {picking ? (
@@ -344,11 +374,11 @@ export default function Destination({ id, wide, selectedId }) {
             </>
           ) : (
             <>
-              <button className="icon-btn" onClick={() => setMenu("menu")} aria-label={`Options for ${dest.name}`}><Icon name="more" /></button>
+              {!draft && <button className="icon-btn" onClick={() => setMenu(planned ? "route-menu" : "menu")} aria-label={`Options for ${planned ? plan.name : dest.name}`}><Icon name="more" /></button>}
             </>
           )}
         </header>
-        {all.length > 0 && (
+        {all.length > 0 && !planned && (
           <div className="dest-find">
             <label className={`home-search dest-search${text ? " on" : ""}`}>
               <Icon name="search" size={18} />
@@ -375,7 +405,6 @@ export default function Destination({ id, wide, selectedId }) {
       {menu === "menu" && (
         <Sheet title={dest.name} onClose={() => setMenu(null)}>
           {all.length > 0 && <Option icon="check" label="Select" hint="Route, visit, move or delete several places" onClick={() => startPicking()} />}
-          {planned && <Option icon="route" label="Rename route" hint={plan.name} onClick={() => setMenu("route-name")} />}
           <Option icon="note" label="Edit" hint={`${country || "No country yet"} · covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
           <Option icon="download" label="Download" hint="A file with every pin, for Google My Maps" href={`/api/destinations/${id}/kml`} onClick={() => setMenu(null)} />
         </Sheet>
@@ -407,7 +436,15 @@ export default function Destination({ id, wide, selectedId }) {
           </div>
         </Sheet>
       )}
-      {menu === "route-name" && plan && <RouteName route={plan} onClose={() => setMenu(null)} />}
+      {menu === "route-menu" && plan && (
+        <Sheet title={plan.name} onClose={() => setMenu(null)}>
+          <Option icon="note" label="Rename" onClick={() => setMenu("route-name")} />
+          <Option icon="globe" label={dest.name} hint="Every place here" onClick={() => { setMenu(null); navigate(`/d/${id}`); }} />
+        </Sheet>
+      )}
+      {menu === "route-name" && plan && <RouteName title="Rename route" initial={plan.name} onClose={() => setMenu(null)}
+        onSave={async (name) => Boolean(await app.renameRoute(plan.id, name))} />}
+      {menu === "route-save" && plan && <RouteName title="Save route" initial={nextName()} onClose={() => setMenu(null)} onSave={saveDraft} />}
       {menu === "rename" && <Rename dest={dest} detected={countryOf({ ...dest, country: "" }, all)} onClose={() => setMenu(null)} />}
       {menu === "move" && <MoveSheet from={dest} count={chosen.length} onClose={() => setMenu(null)} onMove={(where) => bulk("move", where)} />}
     </div>
@@ -485,7 +522,7 @@ function StartSheet({ stops, dest, busy, onClose, onRoute }) {
   };
   const searching = term.length >= 3;
   return (
-    <Sheet title="Start from" onClose={onClose}>
+    <Sheet title="Start from" onClose={onClose} tall={!!app.meta.google}>
       {app.meta.google && (
         <label className={`home-search start-search${text ? " on" : ""}`}>
           <Icon name="search" size={18} />
@@ -493,7 +530,7 @@ function StartSheet({ stops, dest, busy, onClose, onRoute }) {
           {text && <button type="button" className="icon-btn plain" onClick={() => { setText(""); setFrom({ kind: "me" }); }} aria-label="Clear"><Icon name="x" size={16} /></button>}
         </label>
       )}
-      <div role="radiogroup" aria-label="Start from">
+      <div className="sheet-scroll" role="radiogroup" aria-label="Start from">
         {searching ? (
           <>
             {status === "loading" && !found && <p className="status">Searching…</p>}
@@ -516,16 +553,15 @@ function StartSheet({ stops, dest, busy, onClose, onRoute }) {
   );
 }
 
-function RouteName({ route, onClose }) {
-  const app = useApp();
-  const [name, setName] = useState(route.name);
+function RouteName({ title, initial, onSave, onClose }) {
+  const [name, setName] = useState(initial);
   return (
-    <Sheet title="Rename route" onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
-        if (name.trim() && (await app.renameRoute(route.id, name.trim()))) onClose();
+        if (name.trim() && (await onSave(name.trim()))) onClose();
       }}>
-        <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required placeholder="Day 1" /></label>
+        <label>Name<input value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} maxLength={60} required placeholder="Day 1" /></label>
         <button className="btn block">Save</button>
       </form>
     </Sheet>
