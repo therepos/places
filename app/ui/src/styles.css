@@ -151,7 +151,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .rail-row .badge, .rail-row .count { margin-left: auto; }
 .rail-row .count { font-size: 12.5px; color: var(--soft); font-weight: 400; }
 .rail-row.dest .serif { font-size: 15px; font-weight: inherit; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail .label { margin: 18px 14px 6px; }
+.rail-row.dest { padding-left: 44px; } /* under the Destinations link, in line with its label */
 .rail-hint { font-size: 13px; color: var(--soft); padding: 4px 14px; }
 
 /* ── sign in ────────────────────────────────── */
@@ -290,6 +290,8 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .shell.wide .dest-page { display: grid; grid-template-columns: 392px 1fr; height: 100%; }
 .shell.wide .dest-list { order: 1; overflow-y: auto; border-right: 1px solid var(--line); padding: 20px 20px 40px; }
 .shell.wide .dest-map { order: 2; height: auto; min-height: 0; }
+.shell.wide .dest-page.list-hidden { grid-template-columns: 1fr; }
+.shell.wide .dest-page.list-hidden .dest-list { display: none; }
 .place-panel { position: absolute; z-index: 1002; right: 16px; top: 16px; bottom: 16px; width: 372px; max-width: calc(100% - 32px); background: var(--bg);
   border-radius: 20px; box-shadow: 0 12px 36px var(--shadow); overflow-y: auto; }
 .shell.wide .dest-page.has-panel .map-btn.locate { right: 404px; }

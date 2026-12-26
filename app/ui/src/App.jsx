@@ -175,8 +175,7 @@ function Rail({ path }) {
       <Link to="/inbox" className={`rail-row${path.startsWith("/inbox") ? " on" : ""}`}>
         <Icon name="inbox" /> Inbox {waiting > 0 && <span className="badge">{waiting}</span>}
       </Link>
-      <Link to="/" className={`rail-row${path === "/" ? " on" : ""}`}><Icon name="globe" /> All destinations</Link>
-      <div className="label">Destinations</div>
+      <Link to="/" className={`rail-row${path === "/" ? " on" : ""}`}><Icon name="globe" /> Destinations</Link>
       {data.destinations.map((d) => (
         <Link key={d.id} to={`/d/${d.id}`} className={`rail-row dest${current === d.id ? " on" : ""}`}>
           <span className="serif">{d.name}</span><span className="count">{counts[d.id] || 0}</span>

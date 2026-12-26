@@ -83,6 +83,8 @@ Words of your own go in a place's **Notes**: open the place and tap Notes, or ta
 
 On a phone, the back button closes whatever is open first: a sheet, then selecting, then the screen.
 
+On a laptop or tablet, the arrow at the top-left of the map puts the list away so the map has the room. The same arrow brings it back.
+
 ### Visited and favorites
 
 A destination is one list. Places still to visit come first. Visited ones follow, with their words in grey.
