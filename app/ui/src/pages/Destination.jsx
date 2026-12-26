@@ -15,6 +15,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 let listPutAway = false;
 
 /** What the list can be narrowed to: a kind of place, your favorites, or where you have been. */
+const KIND_KEYS = new Set(KINDS.map(([key]) => key));
 const SHOWS = { all: "", ...Object.fromEntries(KINDS), fav: "Favorites", visited: "Visited" };
 
 export default function Destination({ id, wide, selectedId }) {
@@ -352,7 +353,7 @@ export default function Destination({ id, wide, selectedId }) {
             <label className={`home-search dest-search${text ? " on" : ""}`}>
               <Icon name="search" size={18} />
               <input type="search" value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="search"
-                aria-label={`Search ${SHOWS[show] || dest.name}`} placeholder={SHOWS[show] ? `Search ${SHOWS[show]}` : "Search"} />
+                aria-label={`Search ${SHOWS[show] || dest.name}`} placeholder={SHOWS[show] && !KIND_KEYS.has(show) ? `Search ${SHOWS[show]}` : "Search"} />
               {text && <button type="button" className="icon-btn plain" onClick={() => setText("")} aria-label="Clear search"><Icon name="x" size={16} /></button>}
             </label>
             <button className={`icon-btn filter-btn${show !== "all" ? " on" : ""}`} onClick={() => setMenu("filter")}
@@ -360,7 +361,7 @@ export default function Destination({ id, wide, selectedId }) {
           </div>
         )}
         {listed.length === 0 ? (
-          <p className="list-empty" aria-live="polite">{asked ? `Nothing here matches “${asked}”.` : SHOWS[show] ? `Nothing under ${SHOWS[show]} yet.` : "No places here yet."}</p>
+          <p className="list-empty" aria-live="polite">{asked ? `Nothing here matches “${asked}”.` : SHOWS[show] ? `Nothing under ${SHOWS[show]}.` : "No places here yet."}</p>
         ) : groups.map(([title, rows], i) => rows.length > 0 && (
           <div key={i}>
             {title && <h2 className="list-head">{title} · {rows.length}</h2>}
@@ -382,7 +383,9 @@ export default function Destination({ id, wide, selectedId }) {
       {menu === "filter" && (
         <Sheet title="Show" onClose={() => setMenu(null)}>
           <div role="radiogroup" aria-label="Show">
-            {[["all", "All", all.length], ...KINDS.map(([key, label]) => [key, label, all.filter((p) => kindOf(p) === key).length]),
+            {/* Only the kinds this destination has. One that is switched on stays listed, so it can be switched off. */}
+            {[["all", "All", all.length],
+              ...KINDS.map(([key, label]) => [key, label, all.filter((p) => kindOf(p) === key).length]).filter(([key, , n]) => n > 0 || show === key),
               ["fav", "Favorites", all.filter((p) => p.favorite).length], ["visited", "Visited", visited.length]].map(([key, label, n]) => (
               <button key={key} className={`opt pick${key === "fav" ? " apart" : ""}`} role="radio" aria-checked={show === key}
                 onClick={() => { setShow(key); setMenu(null); }}>

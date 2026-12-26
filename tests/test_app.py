@@ -565,7 +565,7 @@ def test_routes_are_saved_with_their_destination(alice, bob):
 
 def test_a_route_from_the_single_route_days_is_carried_over(alice):
     import sqlite3, os
-    from app.db import db_path, init_db
+    from db import db_path, init_db
     made = alice.post("/api/places", json={"name": "Stop", "lat": 1.28, "lng": 103.85, "destination_name": "Singapore"}).json()
     dest, pid = made["destination"]["id"], made["place"]["id"]
     old = json.dumps({"ids": [pid], "start": "me", "here": {"lat": 1.3, "lng": 103.8}, "label": ""})
@@ -607,3 +607,18 @@ def test_several_places_can_be_made_favorites(alice, bob):
     assert bob.get("/api/state").json()["places"][0]["favorite"] is False
     assert alice.post("/api/places/bulk", json={"ids": ids, "action": "unfavorite"}).json() == {"changed": 3}
     assert not any(p["favorite"] for p in alice.get("/api/state").json()["places"])
+
+
+def test_googles_codes_for_a_place_are_kept(alice, fake_google):
+    # The main code first, no repeats, and nothing that is not a plain code.
+    assert gplaces.type_codes({"primaryType": "cafe", "types": ["food", "cafe", "store", "Not A Code", 7, "x" * 61]}) == ["cafe", "food", "store"]
+    assert gplaces.type_codes({}) == []
+    gid = alice.get("/api/search", params={"q": "Fu He Hui"}).json()["results"][0]["google_place_id"]
+    place = alice.post("/api/places", json={"google_place_id": gid}).json()["place"]
+    assert place["types"][:2] == ["vegetarian_restaurant", "restaurant"]
+    # A place saved by hand has none, and one saved before codes were kept gains them on refresh.
+    assert alice.post("/api/places", json={"name": "By hand", "destination_name": "Anywhere"}).json()["place"]["types"] == []
+    import sqlite3
+    from db import db_path
+    conn = sqlite3.connect(db_path()); conn.execute("UPDATE places SET types='[]' WHERE id=?", (place["id"],)); conn.commit(); conn.close()
+    assert alice.post(f"/api/places/{place['id']}/refresh").json()["place"]["types"][0] == "vegetarian_restaurant"

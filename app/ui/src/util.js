@@ -192,18 +192,55 @@ export function searchSaved(text, destinations, places) {
 }
 
 /** Split a name around the first match, so the match can be highlighted. */
-// Google gives every place a category, such as "Fast Food Restaurant". A trip needs only three kinds of it.
-const FOOD = /\b(restaurant|cafe|cafeteria|coffee|bakery|patisserie|bar|pub|izakaya|brewery|winery|bistro|diner|eatery|canteen|buffet|food|hawker|meal|dessert|ice cream|gelato|tea|juice|brunch|breakfast|steak|sushi|ramen|noodle|pizza|burger|barbecue|bbq|grill|seafood|sandwich|donut|bagel|deli|kitchen|tavern)s?\b/;
+// A trip needs four kinds of place, named for what you do there: eat, do, shop, stay. Google says what a
+// place is in two ways. Its codes, such as "cafe" or "lodging", are fixed and are used when a place has them.
+// Its one-line label, such as "Fast Food Restaurant", is all an older place has, so that is read as words.
+export const KINDS = [["eat", "Eat"], ["do", "Do"], ["shop", "Shop"], ["stay", "Stay"], ["other", "Other"]];
+
+const EAT_CODES = new Set(["restaurant", "cafe", "cafeteria", "coffee_shop", "bakery", "bar", "pub", "wine_bar", "bar_and_grill", "food_court",
+  "meal_takeaway", "meal_delivery", "ice_cream_shop", "dessert_shop", "tea_house", "juice_shop", "bagel_shop", "donut_shop", "sandwich_shop",
+  "steak_house", "diner", "deli", "brewery", "winery", "confectionery", "candy_store", "chocolate_shop", "acai_shop", "cat_cafe", "dog_cafe"]);
+const STAY_CODES = new Set(["lodging", "hotel", "hostel", "motel", "inn", "resort_hotel", "extended_stay_hotel", "guest_house", "bed_and_breakfast",
+  "japanese_inn", "budget_japanese_inn", "private_guest_room", "cottage", "farmstay", "campground", "camping_cabin", "rv_park", "mobile_home_park"]);
+const SHOP_CODES = new Set(["store", "shopping_mall", "market", "supermarket", "department_store", "wholesaler", "drugstore"]);
+const GROCER_CODES = new Set(["supermarket", "grocery_store", "asian_grocery_store", "convenience_store", "liquor_store", "food_store", "butcher_shop", "warehouse_store", "wholesaler"]);
+const DO_CODES = new Set(["tourist_attraction", "museum", "art_gallery", "park", "national_park", "state_park", "dog_park", "garden", "botanical_garden",
+  "zoo", "aquarium", "wildlife_park", "wildlife_refuge", "amusement_park", "amusement_center", "water_park", "historical_landmark", "historical_place",
+  "cultural_landmark", "monument", "sculpture", "church", "hindu_temple", "mosque", "synagogue", "place_of_worship", "beach", "hiking_area",
+  "plaza", "observation_deck", "performing_arts_theater", "movie_theater", "concert_hall", "opera_house", "philharmonic_hall", "amphitheatre",
+  "auditorium", "night_club", "karaoke", "casino", "bowling_alley", "comedy_club", "video_arcade", "spa", "sauna", "massage", "public_bath",
+  "stadium", "arena", "golf_course", "ski_resort", "marina", "ferris_wheel", "roller_coaster", "planetarium", "cultural_center", "visitor_center",
+  "event_venue", "sports_complex", "swimming_pool", "ice_skating_rink", "adventure_sports_center", "cycling_park", "picnic_ground", "off_roading_area"]);
+const codeKind = (code) => (EAT_CODES.has(code) || code.endsWith("_restaurant") ? "eat"
+  : STAY_CODES.has(code) ? "stay"
+  : SHOP_CODES.has(code) || GROCER_CODES.has(code) || code.endsWith("_store") || code.endsWith("_shop") ? "shop"
+  : DO_CODES.has(code) || code.endsWith("_museum") || code.endsWith("_park") ? "do" : "");
+
+const EAT_WORDS = /\b(restaurant|cafe|cafeteria|coffee|bakery|patisserie|bar|pub|izakaya|brewery|winery|bistro|diner|eatery|canteen|buffet|food|hawker|meal|dessert|ice cream|gelato|tea|juice|brunch|breakfast|steak|sushi|ramen|noodle|pizza|burger|barbecue|bbq|grill|seafood|sandwich|donut|bagel|deli|kitchen|tavern)s?\b/;
+const STAY_WORDS = /\b(hotel|hostel|motel|inn|resort|lodging|lodge|guest house|guesthouse|bed and breakfast|homestay|ryokan|villa|campground|capsule)s?\b/;
 const NOT_A_SHOP = /\b(barber|salon|beauty|massage|spa|workshop|repair)\b/;
-const SHOP = /\b(store|shop|shopping|mall|market|supermarket|hypermarket|boutique|outlet|bookstore|bazaar|plaza)s?\b/;
-export const KINDS = [["food", "Food"], ["shops", "Shops"], ["leisure", "Leisure"]];
-/** "food", "shops" or "leisure" (sights, things to do, places to stay). "" when the place has no category. */
+const SHOP_WORDS = /\b(store|shop|shopping|mall|market|supermarket|hypermarket|boutique|outlet|bookstore|bazaar|plaza)s?\b/;
+const DO_WORDS = /\b(museum|gallery|park|garden|temple|shrine|church|cathedral|mosque|landmark|attraction|monument|memorial|palace|castle|fort|tower|bridge|beach|island|lake|waterfall|mountain|trail|hiking|viewpoint|observation|zoo|aquarium|theme|amusement|theater|theatre|cinema|concert|opera|club|karaoke|casino|bowling|spa|sauna|massage|onsen|bath|stadium|arena|golf|ski|marina|street|square|district|neighborhood|old town|heritage|historical|cultural|scenic|tour)s?\b/;
+
+/** "eat", "do", "shop", "stay", or "other" when Google's description fits none of them or there is none. */
 export function kindOf(p) {
-  const type = (p.place_type || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (!type) return "";
-  if (FOOD.test(type)) return "food";
-  if (!NOT_A_SHOP.test(type) && SHOP.test(type)) return "shops";
-  return "leisure";
+  const codes = Array.isArray(p.types) ? p.types : [];
+  if (codes.length) {
+    const main = codeKind(codes[0]);
+    // A place to stay stays one, even with a restaurant inside. So does a shopping mall.
+    if (main === "stay" || main === "eat") return main;
+    // A market that also sells food to eat is saved for the food. A grocer is still a shop.
+    const grocer = codes.some((c) => GROCER_CODES.has(c));
+    if (!grocer && (main === "" || codes[0] === "market") && codes.some((c) => c === "food" || codeKind(c) === "eat")) return "eat";
+    if (main) return main;
+    return ["stay", "shop", "do"].find((kind) => codes.some((c) => codeKind(c) === kind)) || "other";
+  }
+  const words = (p.place_type || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!words) return "other";
+  if (STAY_WORDS.test(words)) return "stay";
+  if (EAT_WORDS.test(words)) return "eat";
+  if (!NOT_A_SHOP.test(words) && SHOP_WORDS.test(words)) return "shop";
+  return DO_WORDS.test(words) ? "do" : "other";
 }
 
 /** The stops of a saved route that are still to visit, in order, and how far the route runs through them. */

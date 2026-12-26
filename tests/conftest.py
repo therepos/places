@@ -47,6 +47,7 @@ def _full(gid):
         "website": "https://example.com", "rating": 4.6, "rating_count": 1240, "price_level": "$$$",
         "hours": ["Monday: 11:30 AM – 10:00 PM"], "periods": [], "utc_offset": 480,
         "photos": ["places/abc123/photos/def456"], "local_name": "福和慧", "local_address": "愚园路1037号",
+        "types": ["vegetarian_restaurant", "restaurant", "food", "point_of_interest", "establishment"],
     }
 
 
@@ -84,7 +85,7 @@ def fake_google(monkeypatch):
         need(key)
         f = _full(gid)
         return {k: f[k] for k in ("google_maps_url", "phone", "website", "rating", "rating_count", "price_level",
-                                  "hours", "periods", "utc_offset", "photos")}
+                                  "hours", "periods", "utc_offset", "photos", "types")}
 
     async def photo(name, w, *, key):
         need(key)
