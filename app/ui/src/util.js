@@ -206,6 +206,19 @@ export function kindOf(p) {
   return "leisure";
 }
 
+/** The stops of a saved route that are still to visit, in order, and how far the route runs through them. */
+export function routeLeft(route, places, country) {
+  const stops = route.ids.map((id) => places.find((p) => p.id === id && p.destination_id === route.destination_id && !p.visited && p.located)).filter(Boolean);
+  let from = (route.start === "me" || route.start === "point") && route.here ? route.here : null;
+  let total = 0;
+  stops.forEach((p) => {
+    const at = onOurMap(p, p.country || country);
+    if (from) total += km(from, at);
+    from = at;
+  });
+  return { stops, total };
+}
+
 /** Whether a saved place matches what was typed: its name, kind, area, address or your notes. */
 export function placeMatches(p, text) {
   const q = text.trim().toLowerCase();

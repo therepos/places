@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
-import { Link, goBack, navigate, useBackCloses } from "../router.jsx";
+import { Link, goBack, navigate, useBackCloses, useLocation } from "../router.jsx";
 import { KINDS, countryOf, directionsUrl, formatKm, kindOf, km, mapsAppFor, matchParts, noteRecentDestination, onOurMap, openState, placeMatches, routeUrl, suggestOrder, todayHours } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import MapView from "../components/MapView.jsx";
@@ -25,7 +25,7 @@ export default function Destination({ id, wide, selectedId }) {
   const hideList = (hide) => { listPutAway = hide; setListHidden(hide); if (hide) setPicked(null); };
   const [me, setMe] = useState(null);
   const [locating, setLocating] = useState(false);
-  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "start" | "move" | "delete" | "filter"
+  const [menu, setMenu] = useState(null); // null | "menu" | "rename" | "route-name" | "start" | "move" | "delete" | "filter"
   const [picked, setPicked] = useState(null); // null, or the ids ticked while selecting
   const picking = picked !== null;
   const [text, setText] = useState(""); // what is typed in the search field
@@ -35,7 +35,10 @@ export default function Destination({ id, wide, selectedId }) {
 
   const all = useMemo(() => app.data.places.filter((p) => p.destination_id === id), [app.data.places, id]);
   const country = dest ? countryOf(dest, all) : "";
-  const plan = dest?.route || null; // { ids, start: "me" | "point" | place id, here, label }
+  // A destination can hold several routes. The one named in the address is the one showing.
+  const { query } = useLocation();
+  const plan = app.data.routes.find((r) => r.id === Number(query.get("route")) && r.destination_id === id) || null; // { id, name, ids, start: "me" | "point" | place id, here, label }
+  const routeQuery = plan ? `?route=${plan.id}` : "";
   const fromPoint = plan && (plan.start === "me" || plan.start === "point") && plan.here; // the route leaves from a point, not a stop
 
   useEffect(() => { noteRecentDestination(app.user?.id, id); }, [app.user?.id, id]);
@@ -99,7 +102,9 @@ export default function Destination({ id, wide, selectedId }) {
   const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
 
   const toggle = useCallback((pid) => setPicked((now) => (now.includes(pid) ? now.filter((x) => x !== pid) : [...now, pid])), []);
-  const open = useCallback((pid) => { if (pid > 0) navigate(`/p/${pid}`, { replace: location.pathname.startsWith("/p/") }); }, []);
+  // On a wide screen the place opens beside the list, so the route that is showing has to come along.
+  const placeLink = useCallback((pid) => `/p/${pid}${wide ? routeQuery : ""}`, [wide, routeQuery]);
+  const open = useCallback((pid) => { if (pid > 0) navigate(placeLink(pid), { replace: location.pathname.startsWith("/p/") }); }, [placeLink]);
   const onSelect = picking ? toggle : open;
 
   const locate = () => {
@@ -173,9 +178,11 @@ export default function Destination({ id, wide, selectedId }) {
     const ids = suggestOrder(points, first);
     setMenu(null);
     stopPicking();
-    await app.saveRoute(id, from.kind === "place" ? { ids: [start, ...ids], start }
-      : { ids, here: { lat: first.lat, lng: first.lng }, label: from.kind === "point" ? from.name : "" });
+    showRoute(await app.saveRoute(id, from.kind === "place" ? { ids: [start, ...ids], start }
+      : { ids, here: { lat: first.lat, lng: first.lng }, label: from.kind === "point" ? from.name : "" }));
   };
+  // A route that was just kept is shown, unless the person has moved on to another screen meanwhile.
+  const showRoute = (saved) => { if (saved && location.pathname === `/d/${id}`) navigate(`/d/${id}?route=${saved.route.id}`, { replace: true }); };
   const routeFrom = (from) => {
     if (from.kind !== "me") return makeRoute(from);
     if (!navigator.geolocation) return app.notify("This device cannot share its location. Pick a place to start from.");
@@ -192,10 +199,20 @@ export default function Destination({ id, wide, selectedId }) {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
+  const again = (old) => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "", name: old.name } : { ids: old.ids, start: old.start, name: old.name });
   const removeRoute = async () => {
     const old = plan;
-    await app.removeRoute(id);
-    app.notify("Cleared", { label: "Undo", run: () => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "" } : { ids: old.ids, start: old.start }) });
+    if (!(await app.removeRoute(old.id))) return;
+    navigate(`/d/${id}`, { replace: true });
+    app.notify("Cleared", { label: "Undo", run: async () => showRoute(await again(old)) });
+  };
+  // The route was walked: every stop becomes visited, and the route goes.
+  const finishRoute = async () => {
+    const old = plan;
+    const res = await app.finishRoute(old.id);
+    if (!res) return;
+    navigate(`/d/${id}`, { replace: true });
+    app.notify(`${res.visited.length} visited`, { label: "Undo", run: async () => { await app.bulkPlaces(res.visited, "unvisited"); showRoute(await again(old)); } });
   };
   // Google Maps takes a whole route in one link. Other map apps take one destination, so they get the next stop.
   const mapsApp = mapsAppFor({ destChoice: dest?.maps_app, usual: app.user?.prefs?.maps_app, country });
@@ -254,7 +271,7 @@ export default function Destination({ id, wide, selectedId }) {
           ) : (
             <>
               {lead}
-              <Link to={`/p/${p.id}`} className="main" draggable={false}
+              <Link to={placeLink(p.id)} className="main" draggable={false}
                 onClick={(e) => {
                   if (hold.current.fired) { hold.current.fired = false; return e.preventDefault(); }
                   if (wide && location.pathname.startsWith("/p/")) { e.preventDefault(); open(p.id); }
@@ -286,6 +303,7 @@ export default function Destination({ id, wide, selectedId }) {
       {mapsApp === "google"
         ? <a className="btn add" href={routeUrl(fromPoint ? stops : stops.slice(1), plan.start === "point" ? plan.here : fromPoint ? null : stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> Google Maps</a>
         : <a className="btn add" href={directionsUrl(mapsApp, stops[0])} target="_blank" rel="noopener noreferrer"><Icon name="nav" size={18} /> {MAP_NAMES[mapsApp]}</a>}
+      <button className="btn ghost" onClick={finishRoute}>Done</button>
       <button className="btn ghost" onClick={removeRoute}>Clear</button>
     </div>
   ) : !wide ? <Tabs path={`/d/${id}`} /> : null;
@@ -302,7 +320,7 @@ export default function Destination({ id, wide, selectedId }) {
         )}
         {wide && selected && (
           <aside className="place-panel" aria-label={selected.name}>
-            <PlaceView place={selected} panel onClose={() => navigate(`/d/${id}`, { replace: true })} />
+            <PlaceView place={selected} panel onClose={() => navigate(`/d/${id}${routeQuery}`, { replace: true })} />
           </aside>
         )}
       </div>
@@ -315,7 +333,7 @@ export default function Destination({ id, wide, selectedId }) {
             <p aria-live="polite">{picking
               ? `${chosen.length} selected`
               : narrowed ? `${SHOWS[show] ? `${SHOWS[show]} · ` : ""}${listed.length} of ${count(all.length, "place", "places")}`
-              : planned ? `Route · ${count(stops.length, "stop", "stops")} · ${formatKm(total, app.units)}`
+              : planned ? `${plan.name} · ${count(stops.length, "stop", "stops")} · ${formatKm(total, app.units)}`
               : `${count(all.length, "place", "places")} · ${me ? "nearest first" : "newest first"}`}</p>
           </div>
           {picking ? (
@@ -356,6 +374,7 @@ export default function Destination({ id, wide, selectedId }) {
       {menu === "menu" && (
         <Sheet title={dest.name} onClose={() => setMenu(null)}>
           {all.length > 0 && <Option icon="check" label="Select" hint="Route, visit, move or delete several places" onClick={() => startPicking()} />}
+          {planned && <Option icon="route" label="Rename route" hint={plan.name} onClick={() => setMenu("route-name")} />}
           <Option icon="note" label="Edit" hint={`${country || "No country yet"} · covers ${Math.round(dest.radius_km)} km around its centre`} onClick={() => setMenu("rename")} />
           <Option icon="download" label="Download" hint="A file with every pin, for Google My Maps" href={`/api/destinations/${id}/kml`} onClick={() => setMenu(null)} />
         </Sheet>
@@ -385,6 +404,7 @@ export default function Destination({ id, wide, selectedId }) {
           </div>
         </Sheet>
       )}
+      {menu === "route-name" && plan && <RouteName route={plan} onClose={() => setMenu(null)} />}
       {menu === "rename" && <Rename dest={dest} detected={countryOf({ ...dest, country: "" }, all)} onClose={() => setMenu(null)} />}
       {menu === "move" && <MoveSheet from={dest} count={chosen.length} onClose={() => setMenu(null)} onMove={(where) => bulk("move", where)} />}
     </div>
@@ -489,6 +509,22 @@ function StartSheet({ stops, dest, busy, onClose, onRoute }) {
       <button className="btn block route-go" disabled={busy || (searching && from.kind !== "point")} onClick={() => onRoute(from)}>
         <Icon name="route" size={18} /> {busy ? "Locating" : "Route"}
       </button>
+    </Sheet>
+  );
+}
+
+function RouteName({ route, onClose }) {
+  const app = useApp();
+  const [name, setName] = useState(route.name);
+  return (
+    <Sheet title="Rename route" onClose={onClose}>
+      <form className="form" onSubmit={async (e) => {
+        e.preventDefault();
+        if (name.trim() && (await app.renameRoute(route.id, name.trim()))) onClose();
+      }}>
+        <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required placeholder="Day 1" /></label>
+        <button className="btn block">Save</button>
+      </form>
     </Sheet>
   );
 }

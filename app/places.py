@@ -52,10 +52,13 @@ def dest_out(r):
         "radius_km": r["radius_km"], "maps_app": r["maps_app"] or "",
         # Only what the person set by hand. Otherwise the screens take the country from the places inside.
         "country": r["country"] or "",
-        # A saved route: {"ids": [place ids in order], "start": "me", "point" or a place id,
-        # "here": {lat, lng} for "me" and "point", "label": the name of a "point"}.
-        "route": _json(r["route"], {}) or None,
     }
+
+
+def route_out(r):
+    """A saved route: {"ids": [place ids in order], "start": "me", "point" or a place id,
+    "here": {lat, lng} for "me" and "point", "label": the name of a "point"}, with its name and destination."""
+    return {"id": r["id"], "destination_id": r["destination_id"], "name": r["name"], **_json(r["plan"], {})}
 
 
 def inbox_out(r):
@@ -96,6 +99,8 @@ def state(user=Depends(current_user)):
                 "SELECT * FROM places WHERE user_id=? ORDER BY id DESC", (uid,))],
             "inbox": [inbox_out(r) for r in conn.execute(
                 "SELECT * FROM inbox WHERE user_id=? AND done=0 ORDER BY id DESC", (uid,))],
+            "routes": [route_out(r) for r in conn.execute(
+                "SELECT * FROM saved_routes WHERE user_id=? ORDER BY id", (uid,))],
         }
 
 
@@ -420,11 +425,22 @@ class RouteIn(BaseModel):
     start: Optional[int] = None  # a place id to start from. None means the point given in `here`
     here: Optional[Here] = None
     label: str = Field(default="", max_length=120)  # the name of `here` when it is a place that was searched for
+    name: str = Field(default="", max_length=60)  # left empty, the route is called "Route 1", "Route 2" and so on
 
 
-@router.put("/destinations/{dest_id}/route")
+MAX_ROUTES = 100  # in one destination
+
+
+def _own_route(conn, user, route_id):
+    row = conn.execute("SELECT * FROM saved_routes WHERE id=? AND user_id=?", (route_id, user["id"])).fetchone()
+    if not row:
+        raise HTTPException(404, "Route not found")
+    return row
+
+
+@router.post("/destinations/{dest_id}/routes")
 def save_route(dest_id: int, body: RouteIn, user=Depends(current_user)):
-    """Keep one route through some of a destination's places, so it need not be worked out again."""
+    """Keep a route through some of a destination's places, so it need not be worked out again."""
     with db() as conn:
         _own_dest(conn, user, dest_id)
         mine = {r["id"] for r in conn.execute("SELECT id FROM places WHERE user_id=? AND destination_id=?", (user["id"], dest_id))}
@@ -433,19 +449,55 @@ def save_route(dest_id: int, body: RouteIn, user=Depends(current_user)):
             raise HTTPException(400, "A route can only use places in this destination")
         if body.start is None and body.here is None:
             raise HTTPException(400, "A route needs a place to start from")
+        taken = {r["name"].lower() for r in conn.execute("SELECT name FROM saved_routes WHERE destination_id=?", (dest_id,))}
+        if len(taken) >= MAX_ROUTES:
+            raise HTTPException(400, "This destination has too many routes. Clear one first.")
+        name = " ".join(body.name.split()) or next(f"Route {n}" for n in range(1, MAX_ROUTES + 2) if f"route {n}" not in taken)
         label = body.label.strip() if body.start is None else ""
-        route = {"ids": ids, "start": body.start if body.start is not None else ("point" if label else "me"),
-                 "here": body.here.model_dump() if body.start is None else None, "label": label}
-        conn.execute("UPDATE destinations SET route=? WHERE id=?", (json.dumps(route), dest_id))
-        return {"destination": dest_out(conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone())}
+        plan = {"ids": ids, "start": body.start if body.start is not None else ("point" if label else "me"),
+                "here": body.here.model_dump() if body.start is None else None, "label": label}
+        cur = conn.execute("INSERT INTO saved_routes (user_id,destination_id,name,plan,created) VALUES (?,?,?,?,?)",
+                           (user["id"], dest_id, name, json.dumps(plan), today()))
+        return {"route": route_out(conn.execute("SELECT * FROM saved_routes WHERE id=?", (cur.lastrowid,)).fetchone())}
 
 
-@router.delete("/destinations/{dest_id}/route")
-def remove_route(dest_id: int, user=Depends(current_user)):
+class RouteName(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+@router.patch("/routes/{route_id}")
+def rename_route(route_id: int, body: RouteName, user=Depends(current_user)):
+    name = " ".join(body.name.split())
+    if not name:
+        raise HTTPException(400, "Give the route a name")
     with db() as conn:
-        _own_dest(conn, user, dest_id)
-        conn.execute("UPDATE destinations SET route='' WHERE id=?", (dest_id,))
+        _own_route(conn, user, route_id)
+        conn.execute("UPDATE saved_routes SET name=? WHERE id=?", (name, route_id))
+        return {"route": route_out(conn.execute("SELECT * FROM saved_routes WHERE id=?", (route_id,)).fetchone())}
+
+
+@router.delete("/routes/{route_id}")
+def remove_route(route_id: int, user=Depends(current_user)):
+    with db() as conn:
+        _own_route(conn, user, route_id)
+        conn.execute("DELETE FROM saved_routes WHERE id=?", (route_id,))
     return {"ok": True}
+
+
+@router.post("/routes/{route_id}/done")
+def finish_route(route_id: int, user=Depends(current_user)):
+    """The route was walked: mark every stop still to visit as visited, and let the route go."""
+    with db() as conn:
+        row = _own_route(conn, user, route_id)
+        ids = [i for i in _json(row["plan"], {}).get("ids", []) if isinstance(i, int)]
+        marks = ",".join("?" * len(ids))
+        left = [r["id"] for r in conn.execute(
+            f"SELECT id FROM places WHERE user_id=? AND destination_id=? AND visited=0 AND id IN ({marks})",
+            (user["id"], row["destination_id"], *ids))] if ids else []
+        if left:
+            conn.execute(f"UPDATE places SET visited=1, visited_at=? WHERE id IN ({','.join('?' * len(left))})", (today(), *left))
+        conn.execute("DELETE FROM saved_routes WHERE id=?", (route_id,))
+    return {"visited": left}
 
 
 class MergeIn(BaseModel):

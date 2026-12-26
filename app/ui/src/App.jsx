@@ -8,6 +8,7 @@ import Home from "./pages/Home.jsx";
 import Destination from "./pages/Destination.jsx";
 import PlaceView from "./pages/PlaceView.jsx";
 import Inbox from "./pages/Inbox.jsx";
+import Routes from "./pages/Routes.jsx";
 import Find from "./pages/Find.jsx";
 import Add, { quickAdd } from "./pages/Add.jsx";
 import Share from "./pages/Share.jsx";
@@ -72,6 +73,7 @@ function Root() {
   if (path === "/share") return <><Share query={query} /><Toast /></>;
   if (path === "/") { page = <Home />; top = true; }
   else if (path === "/inbox") { page = <Inbox />; top = true; }
+  else if (path === "/routes") { page = <Routes />; top = true; }
   else if ((m = matchRoute("/d/:id", path))) page = <Destination id={Number(m.id)} wide={wide} />;
   else if ((m = matchRoute("/p/:id", path))) {
     const place = app.data.places.find((p) => p.id === Number(m.id));
@@ -175,6 +177,7 @@ function Rail({ path }) {
       <Link to="/inbox" className={`rail-row${path.startsWith("/inbox") ? " on" : ""}`}>
         <Icon name="inbox" /> Inbox {waiting > 0 && <span className="badge">{waiting}</span>}
       </Link>
+      <Link to="/routes" className={`rail-row${path === "/routes" ? " on" : ""}`}><Icon name="route" /> Routes</Link>
       <Link to="/" className={`rail-row${path === "/" ? " on" : ""}`}><Icon name="globe" /> Destinations</Link>
       {data.destinations.map((d) => (
         <Link key={d.id} to={`/d/${d.id}`} className={`rail-row dest${current === d.id ? " on" : ""}`}>

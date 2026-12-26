@@ -158,6 +158,20 @@ def init_db():
             for row in conn.execute("SELECT id, image FROM inbox WHERE image!=''").fetchall():
                 path = upload_dir() / row["image"]
                 conn.execute("UPDATE inbox SET image_size=? WHERE id=?", (path.stat().st_size if path.is_file() else 0, row["id"]))
+        # Saved routes: an order through some of a destination's places, with a name. A destination can
+        # hold several. (Databases from long ago may still carry an unused table called "routes".)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS saved_routes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
+            destination_id INTEGER NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
+            name TEXT NOT NULL, plan TEXT NOT NULL, created TEXT NOT NULL)"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS saved_routes_user ON saved_routes(user_id)")
+        # A destination used to hold one route, in a column of its own. Carry each over, once.
+        for row in conn.execute("SELECT id, user_id, route FROM destinations WHERE route IS NOT NULL AND route!=''").fetchall():
+            conn.execute("INSERT INTO saved_routes (user_id,destination_id,name,plan,created) VALUES (?,?,?,?,?)",
+                         (row["user_id"], row["id"], "Route 1", row["route"], date.today().isoformat()))
+            conn.execute("UPDATE destinations SET route='' WHERE id=?", (row["id"],))
         conn.execute("CREATE INDEX IF NOT EXISTS places_user ON places(user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS inbox_user ON inbox(user_id)")
         migrated = _migrate_legacy(conn, have)
