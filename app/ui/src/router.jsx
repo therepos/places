@@ -44,21 +44,27 @@ window.addEventListener("popstate", () => {
 // Reloaded while something was open: drop its entry, or the first press of back would do nothing.
 if (history.state?.layer) stepBack();
 
+function go(to, replace) {
+  if (to === location.pathname + location.search) return;
+  if (replace) history.replaceState({}, "", to);
+  else {
+    history.pushState({}, "", to);
+    depth += 1;
+  }
+  emit();
+  window.scrollTo(0, 0);
+}
+
 export function navigate(to, { replace = false } = {}) {
   later(() => {
     if (to === location.pathname + location.search) return;
-    // Leaving with something still open: its entry becomes the new screen's.
+    // Leaving with something still open: step back over the entries it holds first, so that pressing
+    // back on the next screen returns to this one and not to a leftover of the sheet.
     const open = layers.splice(0).filter((layer) => { layer.gone = true; return layer.pushed; });
-    if (open.length) {
-      history.replaceState({}, "", to);
-      depth += 1;
-    } else if (replace) history.replaceState({}, "", to);
-    else {
-      history.pushState({}, "", to);
-      depth += 1;
-    }
-    emit();
-    window.scrollTo(0, 0);
+    if (!open.length) return go(to, replace);
+    queue.unshift(() => go(to, replace));
+    stepping = setTimeout(settled, 1500);
+    history.go(-open.length);
   });
 }
 

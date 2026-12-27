@@ -35,13 +35,17 @@ export default function Destination({ id, wide, selectedId }) {
   const picking = picked !== null;
   const [text, setText] = useState(""); // what is typed in the search field
   const asked = text.trim();
-  useBackCloses(picking, () => setPicked(null));
+  const { query } = useLocation();
+  // Editing a route: its stops are ticked here, to add to or take away from, before it is routed again.
+  const editing = app.data.routes.find((r) => r.id === Number(query.get("edit")) && r.destination_id === id) || null;
+  const editStarted = useRef(null);
+  const stopPicking = () => { setPicked(null); if (editing) goBack("/routes"); }; // leaving the ticks leaves the edit
+  useBackCloses(picking, stopPicking);
   const hold = useRef({ timer: null, fired: false, touch: false });
 
   const all = useMemo(() => app.data.places.filter((p) => p.destination_id === id), [app.data.places, id]);
   const country = dest ? countryOf(dest, all) : "";
   // A destination can hold several routes. The one named in the address is the one showing.
-  const { query } = useLocation();
   const plan = (query.get("route") === "new" ? drafts.get(id) : app.data.routes.find((r) => r.id === Number(query.get("route")) && r.destination_id === id)) || null; // { id, name, ids, start: "me" | "point" | place id, here, label }
   const draft = plan?.id === "new";
   const routeQuery = plan ? `?route=${plan.id}` : "";
@@ -131,9 +135,16 @@ export default function Destination({ id, wide, selectedId }) {
     );
   };
 
+  useEffect(() => {
+    if (!editing) { editStarted.current = null; return; }
+    if (editStarted.current === editing.id) return;
+    editStarted.current = editing.id;
+    setMenu(null);
+    setPicked(editing.ids.filter((pid) => all.some((p) => p.id === pid && !p.visited)));
+  }, [editing, all]);
+
   // ── selecting ──
   const startPicking = (first) => { setMenu(null); setPicked(first ? [first] : []); };
-  const stopPicking = () => setPicked(null);
   const chosen = picking ? everything.filter((p) => picked.includes(p.id)) : [];
   const routable = chosen.filter((p) => p.located && !p.visited); // a route runs through places still to visit
   const allVisited = chosen.length > 0 && chosen.every((p) => p.visited);
@@ -158,7 +169,7 @@ export default function Destination({ id, wide, selectedId }) {
     const ids = chosen.map((p) => p.id);
     // Undo puts back only what really changed: ticking a place that was already visited changes nothing.
     const changing = chosen.filter((p) => ({ visited: !p.visited, unvisited: p.visited, favorite: !p.favorite, unfavorite: p.favorite })[action]);
-    stopPicking();
+    setPicked(null);
     setMenu(null);
     const res = await app.bulkPlaces(ids, action, where);
     if (!res) return;
@@ -184,12 +195,12 @@ export default function Destination({ id, wide, selectedId }) {
     const points = routable.filter((p) => p.id !== start).map((p) => { const at = drawn(p); return { id: p.id, lat: at.lat, lng: at.lng }; });
     const ids = suggestOrder(points, first);
     setMenu(null);
-    stopPicking();
+    setPicked(null);
     // Nothing is saved yet: the route is shown first, to be saved or cancelled.
-    drafts.set(id, { id: "new", destination_id: id, name: "New route", label: "", here: null,
+    drafts.set(id, { id: "new", destination_id: id, name: editing ? editing.name : "New route", replaces: editing?.id, label: "", here: null,
       ...(from.kind === "place" ? { ids: [start, ...ids], start }
         : { ids, start: from.kind === "point" ? "point" : "me", here: { lat: first.lat, lng: first.lng }, label: from.kind === "point" ? from.name : "" }) });
-    navigate(`/d/${id}?route=new`);
+    navigate(`/d/${id}?route=new`, { replace: !!editing }); // an edit gives way to its result
   };
   const again = (old) => app.saveRoute(id, old.here ? { ids: old.ids, here: old.here, label: old.label || "", name: old.name } : { ids: old.ids, start: old.start, name: old.name });
   // The name a new route is offered: the first "Route N" this destination is not using.
@@ -200,11 +211,13 @@ export default function Destination({ id, wide, selectedId }) {
     return `Route ${n}`;
   };
   const saveDraft = async (name) => {
-    const res = await again({ ...plan, name });
+    const body = plan.here ? { ids: plan.ids, here: plan.here, label: plan.label || "", name } : { ids: plan.ids, start: plan.start, name };
+    const res = plan.replaces ? await app.changeRoute(plan.replaces, body) : await app.saveRoute(id, body);
     if (!res) return false;
+    setMenu(null);
     drafts.delete(id);
     navigate(`/d/${id}?route=${res.route.id}`, { replace: true });
-    app.notify("Saved in Routes");
+    app.notify(plan.replaces ? "Saved" : "Saved in Routes");
     return true;
   };
   const cancelDraft = () => { drafts.delete(id); goBack(`/d/${id}`); };
@@ -315,7 +328,11 @@ export default function Destination({ id, wide, selectedId }) {
     [show === "visited" ? "" : "Visited", done],
   ];
 
-  const bar = picking ? (
+  const bar = picking && editing ? (
+    <div className="dest-bar acts" role="toolbar" aria-label={`Edit ${editing.name}`}>
+      <button disabled={routable.length < 2} onClick={() => setMenu("start")}><Icon name="route" size={22} />Route</button>
+    </div>
+  ) : picking ? (
     <div className="dest-bar acts" role="toolbar" aria-label="Selected places">
       <button disabled={routable.length < 2} onClick={() => setMenu("start")}><Icon name="route" size={22} />Route</button>
       <button disabled={!chosen.length} onClick={() => bulk(allVisited ? "unvisited" : "visited")}><Icon name={allVisited ? "refresh" : "check"} size={22} />{allVisited ? "To visit" : "Visited"}</button>
@@ -359,7 +376,9 @@ export default function Destination({ id, wide, selectedId }) {
         <header className="dest-head">
           <div>
             {/* A route is headed by its own name, with the destination above it. */}
-            {planned ? <span className="over">{dest.name}</span> : country && country !== dest.name && <span className="over">{country}</span>}
+            {planned ? <span className="over">{dest.name}</span>
+              : picking && editing ? <span className="over">Edit {editing.name}</span>
+              : country && country !== dest.name && <span className="over">{country}</span>}
             <h1>{planned ? plan.name : dest.name}</h1>
             <p aria-live="polite">{picking
               ? `${chosen.length} selected`
@@ -369,7 +388,7 @@ export default function Destination({ id, wide, selectedId }) {
           </div>
           {picking ? (
             <>
-              <button className="text-btn" onClick={() => setPicked((now) => [...new Set([...now, ...listed.map((p) => p.id)])])}>Select all</button>
+              {!editing && <button className="text-btn" onClick={() => setPicked((now) => [...new Set([...now, ...listed.map((p) => p.id)])])}>Select all</button>}
               <button className="btn small" onClick={stopPicking}>Cancel</button>
             </>
           ) : (
@@ -439,12 +458,13 @@ export default function Destination({ id, wide, selectedId }) {
       {menu === "route-menu" && plan && (
         <Sheet title={plan.name} onClose={() => setMenu(null)}>
           <Option icon="note" label="Rename" onClick={() => setMenu("route-name")} />
+          <Option icon="check" label="Edit" hint="Add or take away stops" onClick={() => { setMenu(null); navigate(`/d/${id}?edit=${plan.id}`, { replace: true }); }} />
           <Option icon="globe" label={dest.name} hint="Every place here" onClick={() => { setMenu(null); navigate(`/d/${id}`); }} />
         </Sheet>
       )}
       {menu === "route-name" && plan && <RouteName title="Rename route" initial={plan.name} onClose={() => setMenu(null)}
         onSave={async (name) => Boolean(await app.renameRoute(plan.id, name))} />}
-      {menu === "route-save" && plan && <RouteName title="Save route" initial={nextName()} onClose={() => setMenu(null)} onSave={saveDraft} />}
+      {menu === "route-save" && plan && <RouteName title="Save route" initial={plan.replaces ? plan.name : nextName()} onClose={() => setMenu(null)} onSave={saveDraft} />}
       {menu === "rename" && <Rename dest={dest} detected={countryOf({ ...dest, country: "" }, all)} onClose={() => setMenu(null)} />}
       {menu === "move" && <MoveSheet from={dest} count={chosen.length} onClose={() => setMenu(null)} onMove={(where) => bulk("move", where)} />}
     </div>

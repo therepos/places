@@ -240,6 +240,11 @@ export function AppProvider({ children }) {
     /** Keep a route in a destination. Answers { route }, with the id and name it was given. */
     saveRoute: (destId, route) => act(() => api(`/destinations/${destId}/routes`, { method: "POST", body: route })),
     removeRoute: (routeId) => act(() => api(`/routes/${routeId}`, { method: "DELETE" })),
+    /** Give a route other stops or another start. Its name stays unless one is sent. Answers { route }. */
+    changeRoute: (routeId, route) => act(() => api(`/routes/${routeId}`, { method: "PUT", body: route })),
+    /** Put back a route that was let go, as it was. */
+    restoreRoute: (old) => act(() => api(`/destinations/${old.destination_id}/routes`, { method: "POST",
+      body: old.here ? { ids: old.ids, here: old.here, label: old.label || "", name: old.name } : { ids: old.ids, start: old.start, name: old.name } })),
     renameRoute: (routeId, name) => act(() => api(`/routes/${routeId}`, { method: "PATCH", body: { name } })),
     /** The route was walked: its stops become visited and it goes. Answers { visited: [place ids] }. */
     finishRoute: (routeId) => act(() => api(`/routes/${routeId}/done`, { method: "POST" })),
