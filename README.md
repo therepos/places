@@ -81,7 +81,11 @@ Saved routes live under the **Routes** tab, on all your devices. A destination c
 - **Done.** Marks every stop visited and lets the route go.
 - **Delete.** Lets the route go and marks nothing.
 
-The three-dot menu on a route renames it, or opens its destination. A stop you mark visited drops off its route, and a route with no stop left is finished and leaves the list.
+The three-dot menu on a route offers **Rename**, **Edit** and its destination. Edit opens the destination with the route's stops ticked: tick or untick places, tap **Route**, and save. The route keeps its name unless you type another.
+
+On the Routes tab itself, hold a route, or open the three-dot menu and tap **Select**, to tick several. **Done** and **Delete** then act on all of them, and **Edit** on one.
+
+ A stop you mark visited drops off its route, and a route with no stop left is finished and leaves the list.
 
 ### Find a place, and notes
 

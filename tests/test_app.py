@@ -546,6 +546,13 @@ def test_routes_are_saved_with_their_destination(alice, bob):
     assert alice.patch(f"/api/routes/{two['id']}", json={"name": "   "}).status_code == 400
     assert bob.patch(f"/api/routes/{two['id']}", json={"name": "Mine"}).status_code == 404
     assert bob.delete(f"/api/routes/{two['id']}").status_code == 404 and bob.post(f"/api/routes/{two['id']}/done").status_code == 404
+    # A route can be given other stops and another start. It keeps its name unless one is sent.
+    changed = alice.put(f"/api/routes/{two['id']}", json={"ids": [ids[1], ids[0]], "start": ids[1]}).json()["route"]
+    assert (changed["id"], changed["name"], changed["ids"], changed["start"], changed["here"]) == (two["id"], "Food crawl", [ids[1], ids[0]], ids[1], None)
+    assert alice.put(f"/api/routes/{two['id']}", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}, "name": "Lunch"}).json()["route"]["name"] == "Lunch"
+    assert alice.put(f"/api/routes/{two['id']}", json={"ids": [ids[0], other], "start": ids[0]}).status_code == 400
+    assert bob.put(f"/api/routes/{two['id']}", json={"ids": ids, "start": ids[0]}).status_code == 404
+    alice.patch(f"/api/routes/{two['id']}", json={"name": "Food crawl"})
     # A freed number is used again.
     assert alice.delete(f"/api/routes/{one['id']}").json() == {"ok": True}
     assert alice.post(f"/api/destinations/{dest}/routes", json={"ids": ids[:2], "start": ids[0]}).json()["route"]["name"] == "Route 1"

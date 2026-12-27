@@ -42,6 +42,11 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
     ro.observe(el.current);
     return () => {
       ro.disconnect();
+      // Leaving the screen while the map is still gliding to its places: stop it first, or the glide
+      // finishes on a map that is no longer there and throws.
+      m.stop();
+      m._animatingZoom = false;
+      m.off();
       m.remove();
     };
   }, [tiles]);

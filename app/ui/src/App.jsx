@@ -73,7 +73,7 @@ function Root() {
   if (path === "/share") return <><Share query={query} /><Toast /></>;
   if (path === "/") { page = <Home />; top = true; }
   else if (path === "/inbox") { page = <Inbox />; top = true; }
-  else if (path === "/routes") { page = <Routes />; top = true; }
+  else if (path === "/routes") page = <Routes wide={wide} />; // it shows the tabs itself, and its own bar while selecting
   else if ((m = matchRoute("/d/:id", path))) page = <Destination id={Number(m.id)} wide={wide} />;
   else if ((m = matchRoute("/p/:id", path))) {
     const place = app.data.places.find((p) => p.id === Number(m.id));

@@ -440,27 +440,43 @@ def _own_route(conn, user, route_id):
     return row
 
 
+def _plan(conn, user, dest_id, body):
+    """Check a route against its destination, and give it back in the form it is stored in."""
+    mine = {r["id"] for r in conn.execute("SELECT id FROM places WHERE user_id=? AND destination_id=?", (user["id"], dest_id))}
+    ids = list(dict.fromkeys(body.ids))
+    if not set(ids) <= mine or (body.start is not None and body.start not in ids):
+        raise HTTPException(400, "A route can only use places in this destination")
+    if body.start is None and body.here is None:
+        raise HTTPException(400, "A route needs a place to start from")
+    label = body.label.strip() if body.start is None else ""
+    return {"ids": ids, "start": body.start if body.start is not None else ("point" if label else "me"),
+            "here": body.here.model_dump() if body.start is None else None, "label": label}
+
+
 @router.post("/destinations/{dest_id}/routes")
 def save_route(dest_id: int, body: RouteIn, user=Depends(current_user)):
     """Keep a route through some of a destination's places, so it need not be worked out again."""
     with db() as conn:
         _own_dest(conn, user, dest_id)
-        mine = {r["id"] for r in conn.execute("SELECT id FROM places WHERE user_id=? AND destination_id=?", (user["id"], dest_id))}
-        ids = list(dict.fromkeys(body.ids))
-        if not set(ids) <= mine or (body.start is not None and body.start not in ids):
-            raise HTTPException(400, "A route can only use places in this destination")
-        if body.start is None and body.here is None:
-            raise HTTPException(400, "A route needs a place to start from")
+        plan = _plan(conn, user, dest_id, body)
         taken = {r["name"].lower() for r in conn.execute("SELECT name FROM saved_routes WHERE destination_id=?", (dest_id,))}
         if len(taken) >= MAX_ROUTES:
             raise HTTPException(400, "This destination has too many routes. Clear one first.")
         name = " ".join(body.name.split()) or next(f"Route {n}" for n in range(1, MAX_ROUTES + 2) if f"route {n}" not in taken)
-        label = body.label.strip() if body.start is None else ""
-        plan = {"ids": ids, "start": body.start if body.start is not None else ("point" if label else "me"),
-                "here": body.here.model_dump() if body.start is None else None, "label": label}
         cur = conn.execute("INSERT INTO saved_routes (user_id,destination_id,name,plan,created) VALUES (?,?,?,?,?)",
                            (user["id"], dest_id, name, json.dumps(plan), today()))
         return {"route": route_out(conn.execute("SELECT * FROM saved_routes WHERE id=?", (cur.lastrowid,)).fetchone())}
+
+
+@router.put("/routes/{route_id}")
+def change_route(route_id: int, body: RouteIn, user=Depends(current_user)):
+    """Give a route other stops, a new order or a new start. Its name stays unless one is sent."""
+    with db() as conn:
+        row = _own_route(conn, user, route_id)
+        plan = _plan(conn, user, row["destination_id"], body)
+        name = " ".join(body.name.split()) or row["name"]
+        conn.execute("UPDATE saved_routes SET plan=?, name=? WHERE id=?", (json.dumps(plan), name, route_id))
+        return {"route": route_out(conn.execute("SELECT * FROM saved_routes WHERE id=?", (route_id,)).fetchone())}
 
 
 class RouteName(BaseModel):
