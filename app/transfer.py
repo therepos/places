@@ -142,7 +142,7 @@ async def import_backup(file: UploadFile = File(...), user=Depends(current_user)
             if named.lower() in by_name:
                 dest, manual = by_name[named.lower()], 1 if p.get("filed_by_hand") else 0
             elif located:
-                dest, manual = geo.assign(conn, uid, lat, lng, hint), 0
+                dest, manual = geo.assign(conn, uid, lat, lng, hint, country=_text(p.get("country"), 80)), 0
             else:
                 dest, manual = geo.find_or_create_by_name(conn, uid, hint), 0
 

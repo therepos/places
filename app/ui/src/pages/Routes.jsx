@@ -117,7 +117,7 @@ export default function Routes({ wide }) {
         </div>
       ) : !wide && (
         <>
-          <button className="fab" onClick={() => setAdding(true)} aria-label="Add a route"><Icon name="plus" size={20} /> Add</button>
+          <button className="fab" onClick={() => setAdding(true)} aria-label="Add a route"><Icon name="plus" size={24} /></button>
           <Tabs path="/routes" />
         </>
       )}

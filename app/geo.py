@@ -3,6 +3,8 @@
 A destination is something the user owns: a name, a centre and a radius.
 A new place joins the nearest destination whose radius covers it; otherwise
 a new destination is created around it. Google's "city" is only a naming hint.
+A border is never crossed: a place in Singapore does not join Johor Bahru,
+however near, when its country is known.
 """
 import math
 from datetime import date
@@ -18,21 +20,41 @@ def haversine_km(lat1, lng1, lat2, lng2):
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def nearest(conn, user_id, lat, lng):
-    """Nearest destination whose radius covers the point, as (row, km), or (None, None)."""
+def countries(conn, user_id):
+    """The country of each destination, by id: the one set by hand, else the one most of its places are in."""
+    out = {}
+    for r in conn.execute(
+        """SELECT destination_id, country, COUNT(*) AS n FROM places
+           WHERE user_id=? AND country<>'' AND destination_id IS NOT NULL
+           GROUP BY destination_id, country ORDER BY n, country""", (user_id,)
+    ):
+        out[r["destination_id"]] = r["country"]  # the last one seen for a destination has the most places
+    for d in conn.execute("SELECT id, country FROM destinations WHERE user_id=? AND country<>''", (user_id,)):
+        out[d["id"]] = d["country"]
+    return out
+
+
+def nearest(conn, user_id, lat, lng, country=""):
+    """Nearest destination whose radius covers the point, as (row, km), or (None, None).
+
+    With the place's country known, a destination known to be in another country is passed over.
+    """
+    theirs = countries(conn, user_id) if country else {}
     best, best_km = None, None
     for d in conn.execute(
         "SELECT * FROM destinations WHERE user_id=? AND lat IS NOT NULL", (user_id,)
     ):
+        if country and theirs.get(d["id"], country).lower() != country.lower():
+            continue
         km = haversine_km(lat, lng, d["lat"], d["lng"])
         if km <= d["radius_km"] and (best_km is None or km < best_km):
             best, best_km = d, km
     return best, best_km
 
 
-def preview(conn, user_id, lat, lng, name_hint):
+def preview(conn, user_id, lat, lng, name_hint, country=""):
     """What saving a place here would do, without doing it."""
-    d, km = nearest(conn, user_id, lat, lng)
+    d, km = nearest(conn, user_id, lat, lng, country)
     if d:
         return {"id": d["id"], "name": d["name"], "km": round(km, 1)}
     return {"id": None, "name": name_hint or "", "km": None}  # no name: the screen asks for one
@@ -47,9 +69,9 @@ def create_destination(conn, user_id, name, lat=None, lng=None, radius_km=None):
     return cur.lastrowid
 
 
-def assign(conn, user_id, lat, lng, name_hint, radius_km=None):
-    """Return the destination id for a located place, creating one if none covers it."""
-    d, _ = nearest(conn, user_id, lat, lng)
+def assign(conn, user_id, lat, lng, name_hint, radius_km=None, country=""):
+    """Return the destination id for a located place, creating one if none in its country covers it."""
+    d, _ = nearest(conn, user_id, lat, lng, country)
     if d:
         return d["id"]
     return create_destination(conn, user_id, name_hint, lat, lng, radius_km)

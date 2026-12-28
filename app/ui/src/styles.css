@@ -130,8 +130,8 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .tab-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 60px; height: 32px; border-radius: 16px; }
 .tabs a.on .tab-icon { background: var(--surface2); }
 .tab-icon .badge { position: absolute; right: 6px; top: -4px; }
-.fab { position: fixed; right: 16px; bottom: calc(84px + var(--safe-b)); min-height: 56px; padding: 0 22px 0 18px; border-radius: 18px; background: var(--accent); color: var(--on-accent);
-  display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 15px; box-shadow: 0 6px 18px var(--shadow); z-index: 1400; }
+.fab { position: fixed; right: 16px; bottom: calc(84px + var(--safe-b)); width: 56px; height: 56px; padding: 0; border-radius: 18px; background: var(--accent); color: var(--on-accent);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 500; font-size: 15px; box-shadow: 0 6px 18px var(--shadow); z-index: 1400; }
 
 .shell.wide { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .shell.wide .frame { flex: 1; display: flex; min-height: 0; }
@@ -295,7 +295,7 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .dest-bar.acts button:disabled { color: var(--soft); opacity: .55; }
 /* Google's matches under a search, and the row that asks for them. */
 .finds .list-head { margin: 14px 4px 2px; }
-.opt.find { gap: 12px; } .opt.find .opt-text { flex: 1; min-width: 0; } .opt.find .btn { flex-shrink: 0; min-height: 36px; padding: 0 16px; }
+.opt.find { gap: 12px; } .opt.find .opt-text { flex: 1; min-width: 0; } .opt.find .add-found { flex-shrink: 0; border: 1px solid var(--line); color: var(--ink); } .opt.find .add-found:disabled { opacity: .4; }
 .opt.more-google { color: var(--ink); } .opt.more-google .opt-text { flex: 1; text-align: left; } .opt.more-google > .icon { color: var(--soft); }
 .kind-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; flex-shrink: 0; }
 .kind-row button { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); font-size: 13.5px; font-weight: 500; color: var(--ink); }
