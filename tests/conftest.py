@@ -36,6 +36,12 @@ FAKE_PLACES = {
                              country="China", country_code="CN", district="Gusu", place_type="Garden"),
     "gid_afuri_000004": dict(name="Afuri Ebisu", lat=35.6480, lng=139.7100, hint="Tokyo", country="Japan",
                              country_code="JP", district="Shibuya", place_type="Ramen restaurant"),
+    # A mall, and a restaurant that Google says is in it.
+    "gid_midvalley_05": dict(name="Mid Valley Southkey", lat=1.5003, lng=103.7768, hint="Johor Bahru", country="Malaysia",
+                             country_code="MY", district="Southkey", place_type="Shopping mall"),
+    "gid_sumido_00006": dict(name="Sumido", lat=1.5005, lng=103.7770, hint="Johor Bahru", country="Malaysia",
+                             country_code="MY", district="Southkey", place_type="Japanese restaurant",
+                             containing=["gid_midvalley_05"]),
 }
 
 
@@ -48,6 +54,7 @@ def _full(gid):
         "hours": ["Monday: 11:30 AM – 10:00 PM"], "periods": [], "utc_offset": 480,
         "photos": ["places/abc123/photos/def456"], "local_name": "福和慧", "local_address": "愚园路1037号",
         "types": ["vegetarian_restaurant", "restaurant", "food", "point_of_interest", "establishment"],
+        "containing": p.get("containing", []),
     }
 
 
@@ -85,7 +92,7 @@ def fake_google(monkeypatch):
         need(key)
         f = _full(gid)
         return {k: f[k] for k in ("google_maps_url", "phone", "website", "rating", "rating_count", "price_level",
-                                  "hours", "periods", "utc_offset", "photos", "types")}
+                                  "hours", "periods", "utc_offset", "photos", "types", "containing")}
 
     async def photo(name, w, *, key):
         need(key)

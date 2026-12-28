@@ -12,7 +12,9 @@ function pinIcon(p, selected) {
   const look = p.look || (p.visited ? "visited" : "");
   const cls = `pin${look ? ` ${look}` : ""}${selected ? " selected" : ""}`;
   const inside = look === "picked" ? CHECK : /\b(dot|start)\b/.test(look) ? "" : p.num ?? "";
-  return L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14], html: `<div class="${cls}">${inside}</div>` });
+  // `p.more` is how many places grouped under this one share its pin.
+  const more = p.more ? `<span class="more">+${p.more}</span>` : "";
+  return L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14], html: `<div class="${cls}">${inside}${more}</div>` });
 }
 
 /** Map of a destination's places. `places` items: {id, lat, lng, name, num, visited}. */

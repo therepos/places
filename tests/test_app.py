@@ -629,3 +629,37 @@ def test_googles_codes_for_a_place_are_kept(alice, fake_google):
     from db import db_path
     conn = sqlite3.connect(db_path()); conn.execute("UPDATE places SET types='[]' WHERE id=?", (place["id"],)); conn.commit(); conn.close()
     assert alice.post(f"/api/places/{place['id']}/refresh").json()["place"]["types"][0] == "vegetarian_restaurant"
+
+
+def test_a_place_is_grouped_under_the_place_it_is_in(alice, bob, fake_google):
+    save = lambda who, gid: who.post("/api/places", json={"google_place_id": gid}).json()["place"]
+    parent_of = lambda pid: next(p for p in alice.get("/api/state").json()["places"] if p["id"] == pid)["parent_id"]
+    assert gplaces.containing_ids({"containingPlaces": [{"name": "places/gid_midvalley_05", "id": "gid_midvalley_05"}, {"id": "no"}, "junk", {"id": "gid_midvalley_05"}]}) == ["gid_midvalley_05"]
+    # Google says the restaurant is in the mall. Whichever is saved first, they end up grouped.
+    sumido = save(alice, "gid_sumido_00006")
+    assert sumido["parent_id"] is None
+    mall = save(alice, "gid_midvalley_05")
+    assert parent_of(sumido["id"]) == mall["id"] and parent_of(mall["id"]) is None
+    theirs = bob.post("/api/places", json={"name": "Bob's", "lat": 1.5004, "lng": 103.7769, "destination_name": "Johor Bahru"}).json()["place"]
+    # By hand: another place in the same destination, one level deep.
+    stall = alice.post("/api/places", json={"name": "Stall", "lat": 1.5004, "lng": 103.7769, "destination_id": mall["destination_id"]}).json()["place"]
+    assert alice.patch(f"/api/places/{stall['id']}", json={"parent_id": mall["id"]}).json()["place"]["parent_id"] == mall["id"]
+    assert alice.patch(f"/api/places/{stall['id']}", json={"parent_id": stall["id"]}).status_code == 400
+    assert alice.patch(f"/api/places/{mall['id']}", json={"parent_id": stall["id"]}).status_code == 400          # the mall heads a group
+    other = alice.post("/api/places", json={"name": "Loose", "lat": 1.5010, "lng": 103.7775, "destination_id": mall["destination_id"]}).json()["place"]
+    assert alice.patch(f"/api/places/{other['id']}", json={"parent_id": stall["id"]}).status_code == 400         # the stall is already under the mall
+    tokyo = alice.post("/api/places", json={"name": "Far", "lat": 35.6, "lng": 139.7, "destination_name": "Tokyo"}).json()["place"]
+    assert alice.patch(f"/api/places/{other['id']}", json={"parent_id": tokyo["id"]}).status_code == 400         # another destination
+    assert bob.patch(f"/api/places/{stall['id']}", json={"parent_id": 0}).status_code == 404
+    assert alice.patch(f"/api/places/{other['id']}", json={"parent_id": theirs["id"]}).status_code == 404                 # someone else's place
+    # Taken out by hand, it stays out: Google's word does not put it back.
+    assert alice.patch(f"/api/places/{sumido['id']}", json={"parent_id": 0}).json()["place"]["parent_id"] is None
+    alice.post(f"/api/places/{sumido['id']}/refresh")
+    assert parent_of(sumido["id"]) is None
+    assert alice.patch(f"/api/places/{sumido['id']}", json={"parent_id": mall["id"]}).json()["place"]["parent_id"] == mall["id"]
+    # A group does not reach across destinations, and does not outlive the place at its head.
+    alice.patch(f"/api/places/{stall['id']}", json={"destination_id": tokyo["destination_id"]})
+    assert parent_of(stall["id"]) is None and parent_of(sumido["id"]) == mall["id"]
+    assert all("parent_id" not in p for p in json.loads(alice.get("/api/export").content)["places"])
+    alice.delete(f"/api/places/{mall['id']}")
+    assert parent_of(sumido["id"]) is None

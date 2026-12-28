@@ -104,6 +104,15 @@ On a phone, the back button closes whatever is open first: a sheet, then selecti
 
 On a laptop or tablet, the arrow at the top-left of the map puts the list away so the map has the room. The same arrow brings it back.
 
+### Groups
+
+A shop inside a mall, or a café at a hotel, can be shown under that place. In the list it sits set in below it, the two share one pin on the map, and each page links to the other.
+
+- **By itself.** When Google says one place is in another and you have saved both in the same destination, Places groups them.
+- **By hand.** Open the place, then the three-dot menu, then **Group**, and pick the place it is at. **Nowhere** takes it out again, and Google will not put it back.
+
+A grouped place is still a place of its own, with its own number, notes, visited mark and star, and it can be a stop on a route. Groups are one level deep.
+
 ### Visited and favorites
 
 A destination is one list. Places still to visit come first. Visited ones follow, with their words in grey.

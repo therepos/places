@@ -66,6 +66,9 @@ PLACE_COLUMNS = [
     ("rating", "REAL DEFAULT 0"), ("rating_count", "INTEGER DEFAULT 0"), ("price_level", "TEXT DEFAULT ''"),
     ("hours", "TEXT DEFAULT ''"), ("periods", "TEXT DEFAULT '[]'"), ("utc_offset", "INTEGER"),
     ("place_type", "TEXT DEFAULT ''"), ("types", "TEXT DEFAULT '[]'"),
+    # Grouping: the saved place this one is shown under, such as the mall around a shop. `containing` is what
+    # Google says it sits in, as Google ids. `parent_manual` marks a choice made by hand, which Google never undoes.
+    ("parent_id", "INTEGER"), ("parent_manual", "INTEGER DEFAULT 0"), ("containing", "TEXT DEFAULT '[]'"),
     ("note", "TEXT DEFAULT ''"), ("source_url", "TEXT DEFAULT ''"), ("source_title", "TEXT DEFAULT ''"),
     ("visited", "INTEGER DEFAULT 0"), ("visited_at", "TEXT DEFAULT ''"), ("favorite", "INTEGER DEFAULT 0"),
 ]

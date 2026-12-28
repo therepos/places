@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../store.jsx";
-import { goBack, navigate } from "../router.jsx";
-import { directionsUrl, openState, safeUrl, shortDate, sourceName, todayHours, countryOf, mapsAppFor } from "../util.js";
+import { Link, goBack, navigate } from "../router.jsx";
+import { directionsUrl, formatKm, km, openState, safeUrl, shortDate, sourceName, todayHours, countryOf, mapsAppFor } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import Photo from "../components/Photo.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
@@ -15,7 +15,15 @@ const MAP_APPS = [
 export default function PlaceView({ place, panel = false, onClose }) {
   const app = useApp();
   const dest = app.data.destinations.find((d) => d.id === place.destination_id);
-  const [sheet, setSheet] = useState(null); // menu | maps | edit | move | delete
+  const [sheet, setSheet] = useState(null); // menu | maps | edit | group | move | delete
+  // Grouping: the place this one is shown under, the places shown under it, and what it could go under.
+  const nearby = app.data.places.filter((p) => p.destination_id === place.destination_id && p.id !== place.id);
+  const head = nearby.find((p) => p.id === place.parent_id) || null;
+  const grouped = nearby.filter((p) => p.parent_id === place.id);
+  const candidates = nearby.filter((p) => !p.parent_id).map((p) => {
+    const far = place.located && p.located ? km(place, p) : null;
+    return { id: p.id, name: p.name, far, hint: [p.place_type, far != null && `${formatKm(far, app.units)} away`].filter(Boolean).join(" · ") };
+  }).sort((a, b) => (a.far ?? 1e9) - (b.far ?? 1e9) || a.name.localeCompare(b.name));
   const open = openState(place);
   const today = todayHours(place);
   const copyText = place.local_address || place.address || place.name;
@@ -71,7 +79,9 @@ export default function PlaceView({ place, panel = false, onClose }) {
             onClick={() => app.setFavorite(place.id, !place.favorite)}><Icon name={place.favorite ? "starFill" : "star"} size={24} /></button>
         </div>
         {place.local_name && <p className="local" lang="und">{place.local_name}</p>}
-        <p className="kind">{[place.place_type, place.district, dest?.name].filter(Boolean).join(" · ")}</p>
+        {/* Grouped under another place, it says so in place of its area: "at Mid Valley Southkey". */}
+        <p className="kind">{(head ? [place.place_type] : [place.place_type, place.district, dest?.name]).filter(Boolean).join(" · ")}
+          {head && <>{place.place_type ? " · " : ""}at <Link to={`/p/${head.id}`}>{head.name}</Link></>}</p>
 
         {/* Notes: a quiet row when empty, and only what you wrote once there is something. Either way, tapping it opens it. */}
         {place.note || sourceUrl ? (
@@ -96,6 +106,22 @@ export default function PlaceView({ place, panel = false, onClose }) {
             <Icon name="check" /> {place.visited ? "Visited" : "Mark visited"}
           </button>
         </div>
+
+        {grouped.length > 0 && (
+          <section className="here" aria-label={`Places at ${place.name}`}>
+            <h2 className="list-head">Here · {grouped.length}</h2>
+            <ul>
+              {grouped.map((k) => (
+                <li key={k.id}>
+                  <Link className="opt" to={`/p/${k.id}`}>
+                    <span className="opt-text"><b>{k.name}</b>{k.place_type && <small>{k.place_type}</small>}</span>
+                    <Icon name="chevron" size={18} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <dl className="facts">
           {today && (
@@ -133,16 +159,39 @@ export default function PlaceView({ place, panel = false, onClose }) {
 
       {sheet === "menu" && (
         <Sheet title={place.name} onClose={() => setSheet(null)}>
-          <Option icon="note" label="Edit name, note or link" onClick={() => setSheet("edit")} />
-          {app.data.destinations.length > 1 && <Option icon="move" label="Move to another destination" onClick={() => setSheet("move")} />}
-          <Option icon="nav" label="Choose map app" hint={`Now: ${MAP_APPS.find((a) => a.key === mapsApp)?.label}${automatic ? ", chosen for this country" : ""}`} onClick={() => setSheet("maps")} />
+          <Option icon="note" label="Edit" hint="Name, note or link" onClick={() => setSheet("edit")} />
+          {/* A place that already heads a group cannot go under another: groups are one level deep. */}
+          {grouped.length === 0 && candidates.length > 0 && (
+            <Option icon="pin" label="Group" hint={head ? head.name : "A mall, hotel or market this place is in"} onClick={() => setSheet("group")} />
+          )}
+          {app.data.destinations.length > 1 && <Option icon="move" label="Move" hint="To another destination" onClick={() => setSheet("move")} />}
+          <Option icon="nav" label="Map" hint={`Now: ${MAP_APPS.find((a) => a.key === mapsApp)?.label}${automatic ? ", chosen for this country" : ""}`} onClick={() => setSheet("maps")} />
           {place.has_google && app.meta.google && (
-            <Option icon="refresh" label="Refresh hours and photos" hint="Keeps your name and note" onClick={async () => {
+            <Option icon="refresh" label="Refresh" hint="Hours and photos. Keeps your name and note" onClick={async () => {
               setSheet(null);
               if (await app.refreshPlace(place.id)) app.notify("Updated from Google");
             }} />
           )}
-          <Option icon="trash" label="Delete place" danger onClick={() => setSheet("delete")} />
+          <Option icon="trash" label="Delete" danger onClick={() => setSheet("delete")} />
+        </Sheet>
+      )}
+
+      {sheet === "group" && (
+        <Sheet title="Group" onClose={() => setSheet(null)}>
+          <div role="radiogroup" aria-label="Group under">
+            {[{ id: 0, name: "Nowhere", hint: "It stands by itself" }, ...candidates].map((c) => {
+              const on = (head?.id || 0) === c.id;
+              return (
+                <button key={c.id} className="opt pick" role="radio" aria-checked={on} onClick={async () => {
+                  setSheet(null);
+                  if (!on && (await app.updatePlace(place.id, { parent_id: c.id }))) app.notify(c.id ? `Grouped at ${c.name}` : "No longer grouped");
+                }}>
+                  <span className="opt-text"><b>{c.name}</b><small>{c.hint}</small></span>
+                  <span className={`dot${on ? " on" : ""}`} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
         </Sheet>
       )}
 

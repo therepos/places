@@ -35,7 +35,8 @@ def place_out(r):
         "local_name": r["local_name"] or "", "address": r["address"] or "", "local_address": r["local_address"] or "",
         "district": r["district"] or "", "country": r["country"] or "",
         "lat": r["lat"], "lng": r["lng"], "located": bool(r["located"]),
-        "place_type": r["place_type"] or "", "types": _json(r["types"], []), "rating": r["rating"] or 0, "rating_count": r["rating_count"] or 0,
+        "place_type": r["place_type"] or "", "types": _json(r["types"], []), "parent_id": r["parent_id"],
+        "rating": r["rating"] or 0, "rating_count": r["rating_count"] or 0,
         "price_level": r["price_level"] or "", "hours": hours_list, "periods": _json(r["periods"], []),
         "utc_offset": r["utc_offset"], "phone": r["phone"] or "", "website": r["website"] or "",
         "google_maps_url": r["google_maps_url"] or "", "has_google": bool(r["google_place_id"]),
@@ -80,6 +81,32 @@ def _own_dest(conn, user, dest_id):
     if not row:
         raise HTTPException(404, "Destination not found")
     return row
+
+
+def _tidy_groups(conn, user_id):
+    """Keep grouping sound after places are saved, moved or deleted, and group what Google says belongs together.
+
+    A place is shown under one other place in the same destination, one level deep.
+    """
+    # A group does not reach across destinations, and does not outlive the place at its head.
+    conn.execute(
+        """UPDATE places SET parent_id=NULL, parent_manual=0 WHERE user_id=? AND parent_id IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM places p WHERE p.id=places.parent_id AND p.user_id=places.user_id AND p.destination_id=places.destination_id)""",
+        (user_id,))
+    rows = conn.execute("SELECT id, destination_id, google_place_id, parent_id, parent_manual, containing FROM places WHERE user_id=?", (user_id,)).fetchall()
+    by_google = {(r["destination_id"], r["google_place_id"]): r["id"] for r in rows if r["google_place_id"]}
+    parent = {r["id"]: r["parent_id"] for r in rows}
+    heads = {pid for pid in parent.values() if pid}
+    for r in rows:
+        if r["parent_id"] or r["parent_manual"] or r["id"] in heads:
+            continue  # already grouped, decided by hand, or itself the head of a group
+        for gid in _json(r["containing"], []):
+            head = by_google.get((r["destination_id"], gid))
+            if head and head != r["id"] and not parent.get(head):
+                conn.execute("UPDATE places SET parent_id=? WHERE id=?", (head, r["id"]))
+                parent[r["id"]] = head
+                heads.add(head)
+                break
 
 
 def _drop_if_empty(conn, dest_id):
@@ -243,20 +270,21 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
         cur = conn.execute(
             """INSERT INTO places (user_id,destination_id,dest_manual,located,name,lat,lng,saved,
                address,country,city,district,local_name,local_address,photos,google_place_id,google_maps_url,
-               phone,website,rating,rating_count,price_level,hours,periods,utc_offset,place_type,types,
+               phone,website,rating,rating_count,price_level,hours,periods,utc_offset,place_type,types,containing,
                note,source_url,source_title)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (uid, dest_id, manual, 1 if located else 0, name[:200], lat or 0, lng or 0, today(),
              g.get("address", ""), g.get("country", ""), g.get("hint", ""), g.get("district", ""),
              g.get("local_name", ""), g.get("local_address", ""), json.dumps(g.get("photos", [])),
              g.get("google_place_id", ""), g.get("google_maps_url", "") or _safe_url(body.google_maps_url),
              g.get("phone", ""), g.get("website", ""), g.get("rating", 0), g.get("rating_count", 0),
              g.get("price_level", ""), json.dumps(g.get("hours", [])), json.dumps(g.get("periods", [])),
-             g.get("utc_offset"), g.get("place_type", ""), json.dumps(g.get("types", [])),
+             g.get("utc_offset"), g.get("place_type", ""), json.dumps(g.get("types", [])), json.dumps(g.get("containing", [])),
              body.note.strip(), _safe_url(body.source_url), body.source_title.strip()),
         )
         if located and not manual:
             geo.recentre(conn, dest_id)
+        _tidy_groups(conn, uid)
         row = conn.execute("SELECT * FROM places WHERE id=?", (cur.lastrowid,)).fetchone()
         dest = conn.execute("SELECT * FROM destinations WHERE id=?", (dest_id,)).fetchone()
         return {"place": place_out(row), "destination": dest_out(dest), "duplicate": False}
@@ -269,6 +297,8 @@ class PlacePatch(BaseModel):
     visited: Optional[bool] = None
     favorite: Optional[bool] = None
     destination_id: Optional[int] = None
+    # Grouping by hand: the place to show this one under, or 0 for none.
+    parent_id: Optional[int] = Field(default=None, ge=0)
 
 
 @router.patch("/places/{place_id}")
@@ -290,10 +320,22 @@ def update_place(place_id: int, body: PlacePatch, user=Depends(current_user)):
         if body.destination_id is not None and body.destination_id != old_dest:
             new_dest = _own_dest(conn, user, body.destination_id)["id"]
             sets += ["destination_id=?", "dest_manual=1"]; vals.append(new_dest)
+        if body.parent_id is not None:
+            if body.parent_id:
+                head = _own_place(conn, user, body.parent_id)
+                dest_now = body.destination_id if body.destination_id is not None else old_dest
+                if head["id"] == place_id or head["destination_id"] != dest_now:
+                    raise HTTPException(400, "Choose another place in the same destination")
+                if head["parent_id"]:
+                    raise HTTPException(400, "That place is already grouped under another")
+                if conn.execute("SELECT 1 FROM places WHERE parent_id=? LIMIT 1", (place_id,)).fetchone():
+                    raise HTTPException(400, "Other places are grouped under this one")
+            sets += ["parent_id=?", "parent_manual=1"]; vals.append(body.parent_id or None)
         if sets:
             conn.execute(f"UPDATE places SET {','.join(sets)} WHERE id=?", (*vals, place_id))
         if body.destination_id is not None and body.destination_id != old_dest:
             _drop_if_empty(conn, old_dest)
+        _tidy_groups(conn, user["id"])
         return {"place": place_out(conn.execute("SELECT * FROM places WHERE id=?", (place_id,)).fetchone())}
 
 
@@ -303,6 +345,7 @@ def delete_place(place_id: int, user=Depends(current_user)):
         row = _own_place(conn, user, place_id)
         conn.execute("DELETE FROM places WHERE id=?", (place_id,))
         _drop_if_empty(conn, row["destination_id"])
+        _tidy_groups(conn, user["id"])
     return {"ok": True}
 
 
@@ -355,6 +398,8 @@ def bulk(body: Bulk, user=Depends(current_user)):
             left = set()
         for dest_id in left:
             _drop_if_empty(conn, dest_id)
+        if body.action in ("delete", "move"):
+            _tidy_groups(conn, user["id"])
     return out
 
 
@@ -372,13 +417,15 @@ async def refresh_place(place_id: int, user=Depends(current_user)):
     with db() as conn:
         conn.execute(
             """UPDATE places SET google_maps_url=?,phone=?,website=?,rating=?,rating_count=?,price_level=?,
-               hours=?,periods=?,utc_offset=?,photos=?,photo='',types=? WHERE id=? AND user_id=?""",
+               hours=?,periods=?,utc_offset=?,photos=?,photo='',types=?,containing=? WHERE id=? AND user_id=?""",
             (g["google_maps_url"] or row["google_maps_url"], g["phone"], g["website"], g["rating"],
              g["rating_count"], g["price_level"], json.dumps(g["hours"]), json.dumps(g["periods"]),
              g["utc_offset"], json.dumps(g["photos"]),
              json.dumps(g["types"]) if g.get("types") else row["types"],  # a place saved before codes were kept gains them
+             json.dumps(g["containing"]) if g.get("containing") else row["containing"],
              place_id, user["id"]),
         )
+        _tidy_groups(conn, user["id"])
         return {"place": place_out(conn.execute("SELECT * FROM places WHERE id=?", (place_id,)).fetchone())}
 
 
