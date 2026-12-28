@@ -80,8 +80,8 @@ export function FindRow({ place, onAdd }) {
     <div className="opt find">
       <span className="opt-icon"><Icon name="pin" /></span>
       <span className="opt-text"><b>{place.name}</b><small>{[place.place_type, place.district || place.address].filter(Boolean).join(" · ")}</small></span>
-      <button className="btn small ghost" disabled={busy} aria-label={`Add ${place.name}`}
-        onClick={async () => { setBusy(true); try { await onAdd(place); } finally { setBusy(false); } }}>Add</button>
+      <button className="icon-btn add-found" disabled={busy} aria-label={`Add ${place.name}`}
+        onClick={async () => { setBusy(true); try { await onAdd(place); } finally { setBusy(false); } }}><Icon name="plus" size={20} /></button>
     </div>
   );
 }

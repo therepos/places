@@ -33,7 +33,7 @@ For people using Places. Running your own server starts at [Run it](#run-it).
 ### Save from other apps
 
 - **Android.** Once installed, Places appears when you tap Share in Instagram, TikTok, Google Maps, your gallery and other apps. One tap puts the post in your inbox. Shares are kept on the phone if you are offline and sent later.
-- **iPad and iPhone.** Safari cannot add a web app to the share sheet. Copy the link, open Places, tap Add, then Paste.
+- **iPad and iPhone.** Safari cannot add a web app to the share sheet. Copy the link, open Places, tap +, then Paste.
 - **Laptop.** Paste a link into the box at the top of the page.
 
 A Google Maps link is filed as a place straight away. Any other link, image or text waits in the inbox until you turn it into a place.
@@ -70,7 +70,7 @@ Distances are straight lines, so the real walk is somewhat longer.
 
 ### Routes
 
-Start one from the **Routes** tab with **Add**: pick a destination, or search for a place somewhere new, then tick the places for it. You can also start inside a destination, from its three-dot menu and **Select**. While ticking, the search field adds places you have not saved yet.
+Start one from the **Routes** tab with **+**: pick a destination, or search for a place somewhere new, then tick the places for it. You can also start inside a destination, from its three-dot menu and **Select**. While ticking, the search field adds places you have not saved yet.
 
 After you tick places and tap **Route**, you choose where it starts: your location, any of your places there, or somewhere you search for. The new route is then shown by itself: only its stops, in order.
 
@@ -93,7 +93,7 @@ On the Routes tab itself, hold a route, or open the three-dot menu and tap **Sel
 
 Every destination has a search field above its list. It looks through each place's name, category, area, address and your notes, and narrows the map as well. Places ticked while searching stay ticked when the search is cleared.
 
-With a Google key, the same field finds places you have not saved yet. When nothing you saved matches, Google's matches appear under the field, each with **Add**. When something does match, tap **More from Google** to see them. That way filtering your own list never spends a lookup. A new place is filed where it belongs, which is usually the destination you are in.
+With a Google key, the same field finds places you have not saved yet. When nothing you saved matches, Google's matches appear under the field, each with a **+** to add it. When something does match, tap **More from Google** to see them. That way filtering your own list never spends a lookup. A new place is filed where it belongs, which is usually the destination you are in.
 
 The button beside it filters the list. Pick one:
 
