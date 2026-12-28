@@ -493,9 +493,9 @@ export default function Destination({ id, wide, selectedId }) {
       {menu === "filter" && (
         <Sheet title="Show" onClose={() => setMenu(null)}>
           <div role="radiogroup" aria-label="Show">
-            {/* Only the kinds this destination has. One that is switched on stays listed, so it can be switched off. */}
+            {/* The four kinds are always listed, so the choices are the same everywhere. Other only when there is one. */}
             {[["all", "All", all.length],
-              ...KINDS.map(([key, label]) => [key, label, all.filter((p) => kindOf(p) === key).length]).filter(([key, , n]) => n > 0 || show === key),
+              ...KINDS.map(([key, label]) => [key, label, all.filter((p) => kindOf(p) === key).length]).filter(([key, , n]) => key !== "other" || n > 0 || show === key),
               ["fav", "Favorites", all.filter((p) => p.favorite).length], ["visited", "Visited", visited.length]].map(([key, label, n]) => (
               <button key={key} className={`opt pick${key === "fav" ? " apart" : ""}`} role="radio" aria-checked={show === key}
                 onClick={() => { setShow(key); setMenu(null); }}>
@@ -571,7 +571,7 @@ function StartSheet({ stops, places, drawn, dest, busy, onClose, onRoute }) {
   const term = text.trim();
   // Your places here: the ticked ones first, then the rest, such as your hotel.
   const ticked = new Set(stops.map((p) => p.id));
-  const kinds = KINDS.filter(([key]) => places.some((p) => p.located && kindOf(p) === key));
+  const kinds = KINDS.filter(([key]) => key !== "other" || places.some((p) => p.located && kindOf(p) === key));
   const saved = [...stops, ...places.filter((p) => p.located && !ticked.has(p.id))]
     .filter((p) => (kind === "all" || kindOf(p) === kind) && placeMatches(p, term));
   const finds = useFinds(term, dest.lat != null ? { lat: dest.lat, lng: dest.lng } : null, saved.length);
