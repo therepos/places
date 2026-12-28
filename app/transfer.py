@@ -25,6 +25,7 @@ def export(user=Depends(current_user)):
         places = []
         for r in conn.execute("SELECT * FROM places WHERE user_id=? ORDER BY id", (user["id"],)):
             p = place_out(r)
+            p.pop("parent_id", None)  # an id on this server, which a restore does not keep. Google's grouping is found again.
             p["google_place_id"] = r["google_place_id"] or ""
             p["photos"] = [n for n in _json(r["photos"], []) if isinstance(n, str) and PHOTO_NAME.match(n)]
             p["destination"] = dests.get(r["destination_id"], {}).get("name", "")

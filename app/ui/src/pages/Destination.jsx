@@ -73,13 +73,25 @@ export default function Destination({ id, wide, selectedId }) {
       });
       todo = [...stops, ...todo.filter((p) => !stops.some((s) => s.id === p.id))];
     }
+    // A place grouped under another sits right below it, when both are in the same part of the list.
+    // `at` is the name of the place it is grouped under, for when it is shown apart from it.
+    const names = new Map(all.map((p) => [p.id, p.name]));
+    const grouped = (list) => {
+      const here = new Set(list.map((p) => p.id));
+      const below = new Map();
+      list.forEach((p) => { if (here.has(p.parent_id)) below.set(p.parent_id, [...(below.get(p.parent_id) || []), p]); });
+      return list.filter((p) => !here.has(p.parent_id))
+        .flatMap((p) => [p, ...(below.get(p.id) || []).map((k) => ({ ...k, under: true }))])
+        .map((p) => ({ ...p, at: p.parent_id ? names.get(p.parent_id) || "" : "" }));
+    };
+    // Favorites first among the visited, so the places worth going back to are the first thing seen.
+    let done = withDistance.filter((p) => p.visited).sort((a, b) => b.favorite - a.favorite || order(a, b));
+    if (!stops.length) { todo = grouped(todo); done = grouped(done); }
     // Every place has a number, running down the list. While a route is showing, only its stops do.
     let n = 0;
     return {
       todo: todo.map((p) => ({ ...p, num: !stops.length || p.stop ? ++n : null })),
-      // Favorites first, so the places worth going back to are the first thing seen.
-      visited: withDistance.filter((p) => p.visited).sort((a, b) => b.favorite - a.favorite || order(a, b))
-        .map((p) => ({ ...p, num: stops.length ? null : ++n })),
+      visited: done.map((p) => ({ ...p, num: stops.length ? null : ++n })),
       stops, total,
     };
   }, [all, me, drawn, plan]);
@@ -93,21 +105,27 @@ export default function Destination({ id, wide, selectedId }) {
     if (planned) return todo.filter((p) => p.stop);
     if (!narrowed) return everything;
     const fits = (p) => show === "all" || (show === "fav" ? p.favorite : show === "visited" ? p.visited : kindOf(p) === show);
-    const left = everything.filter((p) => fits(p) && placeMatches(p, asked));
+    const kept = everything.filter((p) => fits(p) && placeMatches(p, asked));
+    const here = new Set(kept.map((p) => p.id));
+    const left = kept.map((p) => (p.under && !here.has(p.parent_id) ? { ...p, under: false } : p)); // its head is filtered out
     // A route keeps its own numbers while any of its stops is in view. Otherwise the numbers run over what is left.
     let n = 0;
     return left.some((p) => p.stop) ? left : left.map((p) => ({ ...p, num: ++n }));
   }, [everything, todo, planned, narrowed, show, asked]);
   const numbered = useMemo(() => new Map(narrowed ? listed.map((p) => [p.id, p.num]) : []), [narrowed, listed]);
 
-  const pins = useMemo(() => (planned ? listed : everything).filter((p) => p.located).map((p) => ({
+  // A place shown under another shares its pin, which says how many it stands for. While ticking places,
+  // or when one of them is open, each has a pin of its own.
+  const tucked = useMemo(() => new Set(picking ? [] : listed.filter((p) => p.under && p.id !== selectedId).map((p) => p.id)), [listed, picking, selectedId]);
+  const pins = useMemo(() => (planned ? listed : everything).filter((p) => p.located && !tucked.has(p.id)).map((p) => ({
     ...drawn(p),
+    more: listed.filter((k) => k.parent_id === p.id && tucked.has(k.id)).length,
     num: numbered.has(p.id) ? numbered.get(p.id) : p.num,
     // One colour says it all: yellow a favorite, grey visited, dark still to visit. A dot has no number.
     look: picking ? (picked.includes(p.id) ? "picked" : "dot")
       : `${(narrowed ? numbered.get(p.id) : p.num) == null ? "dot " : ""}${p.favorite ? "fav" : p.visited ? "visited" : ""}`.trim(),
   })).concat(planned && !picking && plan.start === "point" && plan.here ? [{ id: -1, name: plan.label, lat: plan.here.lat, lng: plan.here.lng, look: "start" }] : []),
-  [everything, listed, drawn, picking, picked, planned, plan, narrowed, numbered]);
+  [everything, listed, tucked, drawn, picking, picked, planned, plan, narrowed, numbered]);
   const routeOn = planned;
   const route = useMemo(() => (routeOn && !picking ? [...(fromPoint ? [fromPoint] : []), ...stops.map(drawn)] : null), [routeOn, picking, fromPoint, stops, drawn]);
   const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
@@ -282,7 +300,7 @@ export default function Destination({ id, wide, selectedId }) {
       <>
         <span className="t">
           <b>{marked(p.name)}</b>
-          <span className="sub">{marked([p.place_type, p.district].filter(Boolean).join(" · ") || (p.located ? "" : "No map position"))}</span>
+          <span className="sub">{marked([p.place_type, p.under ? "" : p.at ? `at ${p.at}` : p.district].filter(Boolean).join(" · ") || (p.located || p.under ? "" : "No map position"))}</span>
           {p.note && <q>{marked(p.note)}</q>}
         </span>
         {(
@@ -301,7 +319,7 @@ export default function Destination({ id, wide, selectedId }) {
     );
     return (
       <li key={p.id}>
-        <div className={`place-row${p.id === selectedId ? " on" : ""}${on ? " picked" : ""}${p.visited ? " done" : ""}`}
+        <div className={`place-row${p.id === selectedId ? " on" : ""}${on ? " picked" : ""}${p.visited ? " done" : ""}${p.under ? " sub" : ""}`}
           onPointerDown={press(p.id)} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
           onContextMenu={(e) => { if (hold.current.touch) e.preventDefault(); }}>
           {picking ? (

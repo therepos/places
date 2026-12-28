@@ -16,12 +16,12 @@ SEARCH_MASK = ",".join(
 )
 DETAIL_MASK = ",".join([
     "id", "displayName", "formattedAddress", "location", "addressComponents", "primaryTypeDisplayName",
-    "primaryType", "types",  # billed in the tier the fields above are already in
+    "primaryType", "types", "containingPlaces",  # billed in the tier the fields above are already in
     "googleMapsUri", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount", "priceLevel",
     "regularOpeningHours", "utcOffsetMinutes", "photos",
 ])
 REFRESH_MASK = ",".join([
-    "primaryType", "types",
+    "primaryType", "types", "containingPlaces",
     "googleMapsUri", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount", "priceLevel",
     "regularOpeningHours", "utcOffsetMinutes", "photos",
 ])
@@ -163,10 +163,21 @@ def type_codes(p):
     return seen[:30]
 
 
+def containing_ids(p):
+    """The Google ids of the places this one sits in, such as the mall around a shop."""
+    seen = []
+    for entry in p.get("containingPlaces") or []:
+        gid = entry.get("id") if isinstance(entry, dict) else None
+        if isinstance(gid, str) and PLACE_ID.match(gid) and gid not in seen:
+            seen.append(gid)
+    return seen[:10]
+
+
 def _extras(p):
     hours = p.get("regularOpeningHours") or {}
     return {
         "types": type_codes(p),
+        "containing": containing_ids(p),
         "google_maps_url": p.get("googleMapsUri", ""),
         "phone": p.get("internationalPhoneNumber", ""),
         "website": p.get("websiteUri", ""),
