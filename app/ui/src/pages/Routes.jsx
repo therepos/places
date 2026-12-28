@@ -5,12 +5,14 @@ import { countryOf, formatKm, routeLeft } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import Tabs from "../components/Tabs.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
+import Finds, { FindRow, useFinds } from "../components/Finds.jsx";
 
 /** Every saved route, under its destination. A route with no stop left to visit is finished, and is left out. */
 export default function Routes({ wide }) {
   const app = useApp();
   const { data, units } = app;
   const [menu, setMenu] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState(null); // null, or the ids ticked while selecting
   const picking = picked !== null;
   const hold = useRef({ timer: null, fired: false, touch: false });
@@ -64,14 +66,17 @@ export default function Routes({ wide }) {
             <button className="text-btn" onClick={() => setPicked(shown.map((r) => r.id))}>Select all</button>
             <button className="btn small" onClick={() => setPicked(null)}>Cancel</button>
           </>
-        ) : shown.length > 0 && (
-          <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Options for routes"><Icon name="more" /></button>
+        ) : (
+          <>
+            {wide && <button className="btn small add" onClick={() => setAdding(true)}><Icon name="plus" /> New route</button>}
+            {shown.length > 0 && <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Options for routes"><Icon name="more" /></button>}
+          </>
         )}
       </header>
       {groups.length === 0 ? (
         <div className="empty small">
           <p>No routes yet.</p>
-          <p className="hint">In a destination, tick the places for a day and tap Route. It is kept here.</p>
+          <p className="hint">Tap Add, pick a destination and tick the places for a day. The route is kept here.</p>
         </div>
       ) : groups.map(({ dest, routes }) => (
         <section key={dest.id} aria-label={dest.name}>
@@ -110,7 +115,13 @@ export default function Routes({ wide }) {
           <button disabled={!chosen.length} onClick={finish}><Icon name="check" size={22} />Done</button>
           <button className="danger" disabled={!chosen.length} onClick={remove}><Icon name="trash" size={22} />Delete</button>
         </div>
-      ) : !wide && <Tabs path="/routes" />}
+      ) : !wide && (
+        <>
+          <button className="fab" onClick={() => setAdding(true)} aria-label="Add a route"><Icon name="plus" size={20} /> Add</button>
+          <Tabs path="/routes" />
+        </>
+      )}
+      {adding && <NewRoute onClose={() => setAdding(false)} />}
 
       {menu && (
         <Sheet title="Routes" onClose={() => setMenu(false)}>
@@ -118,5 +129,48 @@ export default function Routes({ wide }) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** Where a new route begins: one of your destinations, or a place you have not saved yet, found by search. */
+function NewRoute({ onClose }) {
+  const app = useApp();
+  const [text, setText] = useState("");
+  const term = text.trim();
+  const sizes = {};
+  app.data.places.forEach((p) => { sizes[p.destination_id] = (sizes[p.destination_id] || 0) + 1; });
+  const dests = app.data.destinations.filter((d) => d.name.toLowerCase().includes(term.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
+  const finds = useFinds(term, null, dests.length);
+  // The app files a new place where it belongs, which may be a destination made for it. The route starts there.
+  const add = async (found) => {
+    const res = await app.savePlace({ google_place_id: found.google_place_id });
+    if (!res) return;
+    onClose();
+    navigate(`/d/${res.destination.id}?new=1&tick=${res.place.id}`);
+    app.notify(`Saved to ${res.destination.name}`);
+  };
+  return (
+    <Sheet title="New route" onClose={onClose} tall>
+      <div className="dest-find start-find">
+        <label className={`home-search dest-search start-search${text ? " on" : ""}`}>
+          <Icon name="search" size={18} />
+          <input type="search" value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="search"
+            aria-label="Search for a destination or a new place" placeholder="Search" data-quiet="" />
+          {text && <button type="button" className="icon-btn plain" onClick={() => setText("")} aria-label="Clear"><Icon name="x" size={16} /></button>}
+        </label>
+      </div>
+      <div className="sheet-scroll">
+        {dests.length > 0 && <h2 className="list-head">Destinations</h2>}
+        {dests.map((d) => (
+          <Option key={d.id} icon="pin" label={d.name} hint={`${sizes[d.id] || 0} ${sizes[d.id] === 1 ? "place" : "places"}`}
+            onClick={() => { onClose(); navigate(`/d/${d.id}?new=1`); }} />
+        ))}
+        {dests.length === 0 && !finds.looking && (
+          <p className="status">{term ? `No destination matches “${term}”.` : "Save a place first, and a route can be made from it."}
+            {!app.meta.google && term ? " With a Google key, a new place could be added from here." : ""}</p>
+        )}
+        <Finds finds={finds} row={(r) => <FindRow key={r.google_place_id} place={r} onAdd={add} />} />
+      </div>
+    </Sheet>
   );
 }

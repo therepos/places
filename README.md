@@ -70,7 +70,9 @@ Distances are straight lines, so the real walk is somewhat longer.
 
 ### Routes
 
-After you tick places and tap **Route**, the new route is shown by itself: only its stops, in order.
+Start one from the **Routes** tab with **Add**: pick a destination, or search for a place somewhere new, then tick the places for it. You can also start inside a destination, from its three-dot menu and **Select**. While ticking, the search field adds places you have not saved yet.
+
+After you tick places and tap **Route**, you choose where it starts: your location, any of your places there, or somewhere you search for. The new route is then shown by itself: only its stops, in order.
 
 - **Save** keeps it. It asks for a name, offered as "Route 1", which you can type over.
 - **Cancel** throws it away. Nothing is kept until you save.
@@ -91,6 +93,8 @@ On the Routes tab itself, hold a route, or open the three-dot menu and tap **Sel
 
 Every destination has a search field above its list. It looks through each place's name, category, area, address and your notes, and narrows the map as well. Places ticked while searching stay ticked when the search is cleared.
 
+With a Google key, the same field finds places you have not saved yet. When nothing you saved matches, Google's matches appear under the field, each with **Add**. When something does match, tap **More from Google** to see them. That way filtering your own list never spends a lookup. A new place is filed where it belongs, which is usually the destination you are in.
+
 The button beside it filters the list. Pick one:
 
 - **Eat, Do, Shop or Stay.** Places sorts each place into one of the four from what Google says it is. Do holds sights and things to do. Anything that fits none, or was saved without a Google key, goes under Other. Only the kinds a destination has are listed.
@@ -106,7 +110,7 @@ On a laptop or tablet, the arrow at the top-left of the map puts the list away s
 
 ### Groups
 
-A shop inside a mall, or a café at a hotel, can be shown under that place. In the list it sits set in below it, the two share one pin on the map, and each page links to the other.
+A shop inside a mall, or a café at a hotel, can be shown under that place. The two share one pin on the map, and each page links to the other. In the list the group is closed until you tap the line under its head, such as "2 places here". Opened, its places are numbered from the head: 3.1, 3.2.
 
 - **By itself.** When Google says one place is in another and you have saved both in the same destination, Places groups them.
 - **By hand.** Open the place, then the three-dot menu, then **Group**, and pick the place it is at. **Nowhere** takes it out again, and Google will not put it back.

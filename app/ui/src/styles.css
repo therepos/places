@@ -255,6 +255,12 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .num.visited { background: var(--surface2); color: var(--mid); }
 .num.fav { background: var(--accent); color: var(--on-accent); }
 /* A place grouped under the one above it: set in, with a line down its side. */
+/* The line under the head of a group, which opens and closes it. */
+.group-toggle button { display: flex; align-items: center; gap: 6px; min-height: 40px; margin: -4px 0 2px 34px; padding: 0 8px; border-radius: 10px; font-size: 13px; font-weight: 500; color: var(--ink); }
+.group-toggle button .icon { transition: transform .15s; }
+.group-toggle button[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.group-toggle { border-bottom: 1px solid var(--line); }
+.num.long { width: auto; min-width: 26px; padding: 0 5px; border-radius: 13px; font-size: 11px; }
 .place-row.sub { margin-left: 13px; padding-left: 14px; border-left: 2px solid var(--line); border-bottom-color: transparent; }
 .place-row.sub:hover, .place-row.sub.on, .place-row.sub.picked { margin-left: 13px; margin-right: -12px; padding-left: 14px; border-radius: 0 14px 14px 0; border-left-color: var(--line); }
 .num.off.fav { background: var(--accent); box-shadow: none; }
@@ -287,6 +293,16 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .dest-bar.acts button, .dest-bar.acts a { flex: 1; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink); }
 .dest-bar.acts button.danger { color: var(--danger); }
 .dest-bar.acts button:disabled { color: var(--soft); opacity: .55; }
+/* Google's matches under a search, and the row that asks for them. */
+.finds .list-head { margin: 14px 4px 2px; }
+.opt.find { gap: 12px; } .opt.find .opt-text { flex: 1; min-width: 0; } .opt.find .btn { flex-shrink: 0; min-height: 36px; padding: 0 16px; }
+.opt.more-google { color: var(--ink); } .opt.more-google .opt-text { flex: 1; text-align: left; } .opt.more-google > .icon { color: var(--soft); }
+.kind-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; flex-shrink: 0; }
+.kind-row button { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.kind-row button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.start-find { margin: 0 0 6px; flex-shrink: 0; } .start-find .start-search { margin: 0; }
+.sheet .list-head { margin: 12px 2px 2px; }
+button.fab { border: 0; font: inherit; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
 .route-list .opt { color: var(--ink); } .route-list .opt > .icon { color: var(--soft); flex-shrink: 0; margin-left: auto; }
 .page.routes .list-head { margin-top: 22px; }
 .page.routes { padding-bottom: calc(96px + var(--safe-b)); }
