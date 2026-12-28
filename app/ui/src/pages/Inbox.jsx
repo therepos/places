@@ -67,7 +67,7 @@ export default function Inbox() {
           ))}
         </ul>
       )}
-      <Link to="/add" className="fab only-narrow" aria-label="Add"><Icon name="plus" size={20} /> Add</Link>
+      <Link to="/add" className="fab only-narrow" aria-label="Add"><Icon name="plus" size={24} /></Link>
     </div>
   );
 }

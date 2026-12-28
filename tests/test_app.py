@@ -51,6 +51,27 @@ def test_search_without_a_key_fails_cleanly(alice):
     assert alice.get("/api/auth/me").json()["google"] is False
 
 
+def test_a_place_never_joins_a_destination_across_a_border(alice, fake_google):
+    mall = _save(alice, "gid_midvalley_05")
+    assert mall["destination"]["name"] == "Johor Bahru"
+    # Within reach of Johor Bahru, but in another country: the search says so, and saving starts Singapore.
+    found = next(r for r in alice.get("/api/search", params={"q": "Maxwell Food Centre"}).json()["results"] if r["name"] == "Maxwell Food Centre")
+    assert found["joins"] == {"id": None, "name": "Singapore", "km": None}
+    hawker = _save(alice, "gid_maxwell_0007")
+    assert hawker["destination"]["name"] == "Singapore" and hawker["destination"]["id"] != mall["destination"]["id"]
+    # A second place on the Malaysian side still joins Johor Bahru, and one on this side joins Singapore.
+    assert _save(alice, "gid_sumido_00006")["destination"]["id"] == mall["destination"]["id"]
+    near = alice.post("/api/places", json={"name": "Lau Pa Sat", "lat": 1.2807, "lng": 103.8504, "address": "18 Raffles Quay, Singapore"}).json()
+    assert near["destination"]["id"] == hawker["destination"]["id"]
+    # A country set by hand decides, whatever the places inside say.
+    alice.patch(f"/api/destinations/{mall['destination']['id']}", json={"country": "Singapore"})
+    pin = alice.post("/api/places", json={"name": "Woodlands", "lat": 1.4382, "lng": 103.7890, "address": "Woodlands, Singapore"}).json()
+    assert pin["destination"]["id"] == mall["destination"]["id"]  # nearer than Singapore's centre, and now the same country
+    # With no country known, distance alone decides, as before.
+    bare = alice.post("/api/places", json={"name": "Somewhere", "lat": 1.4990, "lng": 103.7760}).json()
+    assert bare["destination"]["id"] == mall["destination"]["id"]
+
+
 def test_place_without_google_and_manual_destination(alice):
     r = alice.post("/api/places", json={"name": "Dumpling place near the Bund", "destination_name": "Shanghai"}).json()
     assert r["place"]["located"] is False and r["destination"]["name"] == "Shanghai"

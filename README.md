@@ -6,7 +6,7 @@ Save places you come across. Open a destination when you travel.
 2. **Sort.** Later, on any device, turn an inbox item into one or more real places. Your note and the original link stay attached.
 3. **Go.** Open a destination to see everything on a map, nearest first, and tick places off as you visit.
 
-A destination is yours: a name, a centre and a radius. A new place joins the nearest destination that covers it, or starts a new one. Google's idea of a "city" is only used as a naming suggestion.
+A destination is yours: a name, a centre and a radius. A new place joins the nearest destination that covers it, or starts a new one. It never joins one in another country: a place in Singapore starts Singapore, however near Johor Bahru is. Google's idea of a "city" is only used as a naming suggestion.
 
 Directions open in Amap for places in mainland China, where Google Maps does not work well, and in Google Maps everywhere else. You can choose another app for one destination or for all of them.
 

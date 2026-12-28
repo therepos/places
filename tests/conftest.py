@@ -42,6 +42,9 @@ FAKE_PLACES = {
     "gid_sumido_00006": dict(name="Sumido", lat=1.5005, lng=103.7770, hint="Johor Bahru", country="Malaysia",
                              country_code="MY", district="Southkey", place_type="Japanese restaurant",
                              containing=["gid_midvalley_05"]),
+    # Across the border from Johor Bahru, about 25 km from the mall above.
+    "gid_maxwell_0007": dict(name="Maxwell Food Centre", lat=1.2803, lng=103.8447, hint="Singapore", country="Singapore",
+                             country_code="SG", district="Tanjong Pagar", place_type="Hawker centre"),
 }
 
 

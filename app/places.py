@@ -139,7 +139,7 @@ def _with_preview(conn, user, results):
             (user["id"], r["google_place_id"]),
         ).fetchone()
         r["saved_id"] = saved["id"] if saved else None
-        r["joins"] = geo.preview(conn, user["id"], r["lat"], r["lng"], r["hint"])
+        r["joins"] = geo.preview(conn, user["id"], r["lat"], r["lng"], r["hint"], r.get("country", ""))
     return results
 
 
@@ -260,7 +260,8 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
             dest_id = _own_dest(conn, user, body.destination_id)["id"]
             manual = 1
         elif located:
-            dest_id = geo.assign(conn, uid, lat, lng, body.destination_name or hint, reach)
+            country = d["country"] if d else gplaces.country_from_address(body.address)
+            dest_id = geo.assign(conn, uid, lat, lng, body.destination_name or hint, reach, country)
         elif body.near_lat is not None and body.near_lng is not None:
             dest_id = geo.assign_near(conn, uid, body.near_lat, body.near_lng, body.destination_name, reach)
         else:

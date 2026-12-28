@@ -232,7 +232,7 @@ def _migrate_legacy(conn, old_place_columns):
     for p in rows:
         hint = p["city"] or p["country"] or "Unsorted"
         if p["lat"] or p["lng"]:
-            dest = geo.assign(conn, p["user_id"], p["lat"], p["lng"], hint)
+            dest = geo.assign(conn, p["user_id"], p["lat"], p["lng"], hint, country=p["country"] or "")
             conn.execute("UPDATE places SET destination_id=?, located=1 WHERE id=?", (dest, p["id"]))
         else:
             dest = geo.find_or_create_by_name(conn, p["user_id"], hint)
