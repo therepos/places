@@ -58,8 +58,9 @@ def dest_out(r):
 
 def route_out(r):
     """A saved route: {"ids": [place ids in order], "start": "me", "point" or a place id,
-    "here": {lat, lng} for "me" and "point", "label": the name of a "point"}, with its name and destination."""
-    return {"id": r["id"], "destination_id": r["destination_id"], "name": r["name"], **_json(r["plan"], {})}
+    "here": {lat, lng} for "me" and "point", "label": the name of a "point"}, with its name and the day it was
+    finished. The destinations it runs through are those of its places."""
+    return {"id": r["id"], "name": r["name"], "done": r["done"] or "", **_json(r["plan"], {})}
 
 
 def inbox_out(r):
@@ -109,9 +110,20 @@ def _tidy_groups(conn, user_id):
                 break
 
 
+def _drop_dest(conn, dest_id):
+    """Delete an empty destination. A route kept there that still has a place elsewhere moves to it first;
+    one with no place left goes with the destination."""
+    for r in conn.execute("SELECT id, user_id, plan FROM saved_routes WHERE destination_id=?", (dest_id,)).fetchall():
+        homes = {p["id"]: p["destination_id"] for p in conn.execute("SELECT id, destination_id FROM places WHERE user_id=?", (r["user_id"],))}
+        home = next((homes[i] for i in _json(r["plan"], {}).get("ids", []) if homes.get(i) not in (None, dest_id)), None)
+        if home:
+            conn.execute("UPDATE saved_routes SET destination_id=? WHERE id=?", (home, r["id"]))
+    conn.execute("DELETE FROM destinations WHERE id=?", (dest_id,))
+
+
 def _drop_if_empty(conn, dest_id):
     if dest_id and not conn.execute("SELECT 1 FROM places WHERE destination_id=? LIMIT 1", (dest_id,)).fetchone():
-        conn.execute("DELETE FROM destinations WHERE id=?", (dest_id,))
+        _drop_dest(conn, dest_id)
 
 
 # ── everything the app needs, in one call ──────────────────
@@ -239,7 +251,8 @@ async def create_place(body: PlaceIn, user=Depends(current_user)):
                 "SELECT * FROM places WHERE user_id=? AND google_place_id=?", (uid, body.google_place_id)
             ).fetchone()
             if dup:
-                return {"place": place_out(dup), "duplicate": True}
+                dest = conn.execute("SELECT * FROM destinations WHERE id=?", (dup["destination_id"],)).fetchone()
+                return {"place": place_out(dup), "destination": dest_out(dest), "duplicate": True}
         try:
             d = await gplaces.details(body.google_place_id, key=auth.google_key_for(user))
         except gplaces.GoogleError as e:
@@ -478,7 +491,7 @@ class RouteIn(BaseModel):
     name: str = Field(default="", max_length=60)  # left empty, the route is called "Route 1", "Route 2" and so on
 
 
-MAX_ROUTES = 100  # in one destination
+MAX_ROUTES = 500  # for one person, finished ones included
 
 
 def _own_route(conn, user, route_id):
@@ -488,31 +501,31 @@ def _own_route(conn, user, route_id):
     return row
 
 
-def _plan(conn, user, dest_id, body):
-    """Check a route against its destination, and give it back in the form it is stored in."""
-    mine = {r["id"] for r in conn.execute("SELECT id FROM places WHERE user_id=? AND destination_id=?", (user["id"], dest_id))}
+def _plan(conn, user, body):
+    """Check a route against the person's own places, wherever they are. Answers the form it is stored in, and
+    the destination of its first stop, which is where it is kept."""
+    mine = {r["id"]: r["destination_id"] for r in conn.execute("SELECT id, destination_id FROM places WHERE user_id=?", (user["id"],))}
     ids = list(dict.fromkeys(body.ids))
-    if not set(ids) <= mine or (body.start is not None and body.start not in ids):
-        raise HTTPException(400, "A route can only use places in this destination")
+    if any(i not in mine for i in ids) or (body.start is not None and body.start not in ids):
+        raise HTTPException(400, "A route can only use places you have saved")
     if body.start is None and body.here is None:
         raise HTTPException(400, "A route needs a place to start from")
     label = body.label.strip() if body.start is None else ""
     return {"ids": ids, "start": body.start if body.start is not None else ("point" if label else "me"),
-            "here": body.here.model_dump() if body.start is None else None, "label": label}
+            "here": body.here.model_dump() if body.start is None else None, "label": label}, mine[ids[0]]
 
 
-@router.post("/destinations/{dest_id}/routes")
-def save_route(dest_id: int, body: RouteIn, user=Depends(current_user)):
-    """Keep a route through some of a destination's places, so it need not be worked out again."""
+@router.post("/routes")
+def save_route(body: RouteIn, user=Depends(current_user)):
+    """Keep a route through some of a person's places, so it need not be worked out again."""
     with db() as conn:
-        _own_dest(conn, user, dest_id)
-        plan = _plan(conn, user, dest_id, body)
-        taken = {r["name"].lower() for r in conn.execute("SELECT name FROM saved_routes WHERE destination_id=?", (dest_id,))}
-        if len(taken) >= MAX_ROUTES:
-            raise HTTPException(400, "This destination has too many routes. Clear one first.")
-        name = " ".join(body.name.split()) or next(f"Route {n}" for n in range(1, MAX_ROUTES + 2) if f"route {n}" not in taken)
+        plan, home = _plan(conn, user, body)
+        names = [r["name"].lower() for r in conn.execute("SELECT name FROM saved_routes WHERE user_id=?", (user["id"],))]
+        if len(names) >= MAX_ROUTES:
+            raise HTTPException(400, "You have too many routes. Delete one first.")
+        name = " ".join(body.name.split()) or next(f"Route {n}" for n in range(1, MAX_ROUTES + 2) if f"route {n}" not in names)
         cur = conn.execute("INSERT INTO saved_routes (user_id,destination_id,name,plan,created) VALUES (?,?,?,?,?)",
-                           (user["id"], dest_id, name, json.dumps(plan), today()))
+                           (user["id"], home, name, json.dumps(plan), today()))
         return {"route": route_out(conn.execute("SELECT * FROM saved_routes WHERE id=?", (cur.lastrowid,)).fetchone())}
 
 
@@ -521,9 +534,9 @@ def change_route(route_id: int, body: RouteIn, user=Depends(current_user)):
     """Give a route other stops, a new order or a new start. Its name stays unless one is sent."""
     with db() as conn:
         row = _own_route(conn, user, route_id)
-        plan = _plan(conn, user, row["destination_id"], body)
+        plan, home = _plan(conn, user, body)
         name = " ".join(body.name.split()) or row["name"]
-        conn.execute("UPDATE saved_routes SET plan=?, name=? WHERE id=?", (json.dumps(plan), name, route_id))
+        conn.execute("UPDATE saved_routes SET plan=?, name=?, destination_id=?, done='' WHERE id=?", (json.dumps(plan), name, home, route_id))
         return {"route": route_out(conn.execute("SELECT * FROM saved_routes WHERE id=?", (route_id,)).fetchone())}
 
 
@@ -550,20 +563,38 @@ def remove_route(route_id: int, user=Depends(current_user)):
     return {"ok": True}
 
 
+def _stops(conn, user, row, visited):
+    """The ids of a route's places that are, or are not, visited."""
+    ids = [i for i in _json(row["plan"], {}).get("ids", []) if isinstance(i, int)]
+    marks = ",".join("?" * len(ids))
+    return [r["id"] for r in conn.execute(f"SELECT id FROM places WHERE user_id=? AND visited=? AND id IN ({marks})",
+                                          (user["id"], 1 if visited else 0, *ids))]
+
+
 @router.post("/routes/{route_id}/done")
 def finish_route(route_id: int, user=Depends(current_user)):
-    """The route was walked: mark every stop still to visit as visited, and let the route go."""
+    """The route was walked: mark every stop still to visit as visited. The route is kept, as a finished one."""
     with db() as conn:
-        row = _own_route(conn, user, route_id)
-        ids = [i for i in _json(row["plan"], {}).get("ids", []) if isinstance(i, int)]
-        marks = ",".join("?" * len(ids))
-        left = [r["id"] for r in conn.execute(
-            f"SELECT id FROM places WHERE user_id=? AND destination_id=? AND visited=0 AND id IN ({marks})",
-            (user["id"], row["destination_id"], *ids))] if ids else []
+        left = _stops(conn, user, _own_route(conn, user, route_id), visited=False)
         if left:
             conn.execute(f"UPDATE places SET visited=1, visited_at=? WHERE id IN ({','.join('?' * len(left))})", (today(), *left))
-        conn.execute("DELETE FROM saved_routes WHERE id=?", (route_id,))
+        conn.execute("UPDATE saved_routes SET done=? WHERE id=?", (today(), route_id))
     return {"visited": left}
+
+
+class Reopen(BaseModel):
+    ids: Optional[list[int]] = Field(default=None, max_length=200)  # the stops to put back; left out, all of them
+
+
+@router.post("/routes/{route_id}/reopen")
+def reopen_route(route_id: int, body: Reopen, user=Depends(current_user)):
+    """Take a finished route up again: its stops are to visit once more."""
+    with db() as conn:
+        back = [i for i in _stops(conn, user, _own_route(conn, user, route_id), visited=True) if body.ids is None or i in body.ids]
+        if back:
+            conn.execute(f"UPDATE places SET visited=0, visited_at='' WHERE id IN ({','.join('?' * len(back))})", back)
+        conn.execute("UPDATE saved_routes SET done='' WHERE id=?", (route_id,))
+    return {"unvisited": back}
 
 
 class MergeIn(BaseModel):
@@ -579,7 +610,7 @@ def merge_destination(dest_id: int, body: MergeIn, user=Depends(current_user)):
         target = _own_dest(conn, user, body.into)
         conn.execute("UPDATE places SET destination_id=?, dest_manual=1 WHERE destination_id=? AND user_id=?",
                      (target["id"], dest_id, user["id"]))
-        conn.execute("DELETE FROM destinations WHERE id=?", (dest_id,))
+        _drop_dest(conn, dest_id)
         geo.recentre(conn, target["id"])
         # Widen the target so it still covers what it now holds.
         centre = conn.execute("SELECT lat,lng,radius_km FROM destinations WHERE id=?", (target["id"],)).fetchone()
@@ -597,7 +628,7 @@ def delete_destination(dest_id: int, user=Depends(current_user)):
         _own_dest(conn, user, dest_id)
         if conn.execute("SELECT 1 FROM places WHERE destination_id=? LIMIT 1", (dest_id,)).fetchone():
             raise HTTPException(409, "Move or delete its places first")
-        conn.execute("DELETE FROM destinations WHERE id=?", (dest_id,))
+        _drop_dest(conn, dest_id)
     return {"ok": True}
 
 

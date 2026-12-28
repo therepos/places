@@ -218,7 +218,6 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .map-btn.back { left: 12px; top: calc(12px + var(--safe-t)); }
 .map-btn.more { right: 12px; top: calc(12px + var(--safe-t)); }
 .map-btn.locate { right: 12px; top: calc(12px + var(--safe-t)); }
-.map-btn.locate.on { background: var(--blue); color: #fff; border-color: var(--blue); }
 .leaflet-container { font: inherit; background: var(--surface2); }
 .leaflet-control-attribution { font-size: 10px; }
 .leaflet-bar a, .leaflet-bar a:hover { background: var(--card); color: var(--ink); border-color: var(--line); }

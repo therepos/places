@@ -243,17 +243,34 @@ export function kindOf(p) {
   return DO_WORDS.test(words) ? "do" : "other";
 }
 
-/** The stops of a saved route that are still to visit, in order, and how far the route runs through them. */
-export function routeLeft(route, places, country) {
-  const stops = route.ids.map((id) => places.find((p) => p.id === id && p.destination_id === route.destination_id && !p.visited && p.located)).filter(Boolean);
-  let from = (route.start === "me" || route.start === "point") && route.here ? route.here : null;
+/** What to show of a saved route. Its stops in order: those still to visit, or all of them once the route is
+ *  finished, by Done or because every stop has been visited. `drawn` gives where a place sits on our map. */
+export function routeStops(route, places, drawn) {
+  const byId = new Map(places.map((p) => [p.id, p]));
+  const kept = route.ids.map((id) => byId.get(id)).filter((p) => p?.located);
+  const left = kept.filter((p) => !p.visited);
+  const finished = kept.length > 0 && (Boolean(route.done) || !left.length);
+  let at = (route.start === "me" || route.start === "point") && route.here ? route.here : null;
   let total = 0;
-  stops.forEach((p) => {
-    const at = onOurMap(p, p.country || country);
-    if (from) total += km(from, at);
-    from = at;
+  const stops = (finished ? kept : left).map((p) => {
+    const here = drawn(p);
+    const leg = at ? km(at, here) : null;
+    at = here;
+    total += leg || 0;
+    return { ...p, leg, stop: true };
   });
-  return { stops, total };
+  return { stops, total, finished };
+}
+
+/** The destinations a list of places is in, each once, in the order they first come up. */
+export function destinationsOf(places, destinations) {
+  return [...new Set(places.map((p) => p.destination_id))].map((id) => destinations.find((d) => d.id === id)).filter(Boolean);
+}
+
+/** A function that gives where a place sits on our map, whichever destination it is in. */
+export function drawer(destinations, places) {
+  const countries = new Map(destinations.map((d) => [d.id, countryOf(d, places)]));
+  return (p) => onOurMap(p, p.country || countries.get(p.destination_id));
 }
 
 /** Whether a saved place matches what was typed: its name, kind, area, address or your notes. */

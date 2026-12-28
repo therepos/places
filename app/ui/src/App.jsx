@@ -74,11 +74,12 @@ function Root() {
   if (path === "/") { page = <Home />; top = true; }
   else if (path === "/inbox") { page = <Inbox />; top = true; }
   else if (path === "/routes") page = <Routes wide={wide} />; // it shows the tabs itself, and its own bar while selecting
+  else if (path === "/route") page = <Destination id={null} wide={wide} />; // a route runs through any of your places
   else if ((m = matchRoute("/d/:id", path))) page = <Destination id={Number(m.id)} wide={wide} />;
   else if ((m = matchRoute("/p/:id", path))) {
     const place = app.data.places.find((p) => p.id === Number(m.id));
     if (!place) page = <Missing what="place" />;
-    else if (wide) page = <Destination id={place.destination_id} wide selectedId={place.id} />;
+    else if (wide) page = <Destination id={query.has("route") ? null : place.destination_id} wide selectedId={place.id} />;
     else page = <PlaceView place={place} />;
   }
   else if ((m = matchRoute("/inbox/:id", path))) page = <Find key={path} itemId={Number(m.id)} />;
@@ -177,7 +178,7 @@ function Rail({ path }) {
       <Link to="/inbox" className={`rail-row${path.startsWith("/inbox") ? " on" : ""}`}>
         <Icon name="inbox" /> Inbox {waiting > 0 && <span className="badge">{waiting}</span>}
       </Link>
-      <Link to="/routes" className={`rail-row${path === "/routes" ? " on" : ""}`}><Icon name="route" /> Routes</Link>
+      <Link to="/routes" className={`rail-row${path === "/routes" || path === "/route" ? " on" : ""}`}><Icon name="route" /> Routes</Link>
       <Link to="/" className={`rail-row${path === "/" ? " on" : ""}`}><Icon name="globe" /> Destinations</Link>
       {data.destinations.map((d) => (
         <Link key={d.id} to={`/d/${d.id}`} className={`rail-row dest${current === d.id ? " on" : ""}`}>
@@ -190,14 +191,14 @@ function Rail({ path }) {
 }
 
 function Toast() {
-  const { toast } = useApp();
+  const { toast, clearToast } = useApp();
   return (
     <div className="toast-zone" aria-live="polite">
       {toast && (
         <div className="toast" key={toast.key}>
           <span>{toast.message}</span>
           {toast.extra && <button className="toast-icon" aria-label={toast.extra.label} onClick={() => { toast.extra.run(); }}><Icon name={toast.extra.icon} size={20} /></button>}
-          {toast.action && <button onClick={() => { toast.action.run(); }}>{toast.action.label}</button>}
+          {toast.action && <button onClick={() => { clearToast(); toast.action.run(); }}>{toast.action.label}</button>}
         </div>
       )}
     </div>

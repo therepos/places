@@ -61,11 +61,20 @@ export function AppProvider({ children }) {
     write(stateKey(uid), next);
   }, []);
 
+  // Two reloads can overlap, such as one from coming back to the app and one after a save. The answer to the
+  // older one must not replace a newer answer, or what was just saved would vanish from the screen.
+  const asked = useRef(0);
+  const shown = useRef(0);
   const refresh = useCallback(async (uid) => {
     const id = uid ?? user?.id;
     if (!id) return;
+    const mine = ++asked.current;
     try {
-      applyState(await api("/state"), id);
+      const next = await api("/state");
+      if (mine > shown.current) {
+        shown.current = mine;
+        applyState(next, id);
+      }
       setOffline(false);
     } catch (e) {
       if (e.status === 401) { // session ended elsewhere: leave nothing of this account on the device
@@ -237,17 +246,19 @@ export function AppProvider({ children }) {
     },
     /** One action on several places: "visited", "unvisited", "delete", or "move" with where to. */
     bulkPlaces: (ids, action, where) => act(() => api("/places/bulk", { method: "POST", body: { ids, action, ...where } })),
-    /** Keep a route in a destination. Answers { route }, with the id and name it was given. */
-    saveRoute: (destId, route) => act(() => api(`/destinations/${destId}/routes`, { method: "POST", body: route })),
+    /** Keep a route. Answers { route }, with the id and name it was given. */
+    saveRoute: (route) => act(() => api("/routes", { method: "POST", body: route })),
     removeRoute: (routeId) => act(() => api(`/routes/${routeId}`, { method: "DELETE" })),
     /** Give a route other stops or another start. Its name stays unless one is sent. Answers { route }. */
     changeRoute: (routeId, route) => act(() => api(`/routes/${routeId}`, { method: "PUT", body: route })),
     /** Put back a route that was let go, as it was. */
-    restoreRoute: (old) => act(() => api(`/destinations/${old.destination_id}/routes`, { method: "POST",
+    restoreRoute: (old) => act(() => api("/routes", { method: "POST",
       body: old.here ? { ids: old.ids, here: old.here, label: old.label || "", name: old.name } : { ids: old.ids, start: old.start, name: old.name } })),
     renameRoute: (routeId, name) => act(() => api(`/routes/${routeId}`, { method: "PATCH", body: { name } })),
-    /** The route was walked: its stops become visited and it goes. Answers { visited: [place ids] }. */
+    /** The route was walked: its stops become visited and it is kept as finished. Answers { visited: [place ids] }. */
     finishRoute: (routeId) => act(() => api(`/routes/${routeId}/done`, { method: "POST" })),
+    /** Take a finished route up again. Its stops are to visit once more: the ones in `ids`, or all of them. */
+    reopenRoute: (routeId, ids) => act(() => api(`/routes/${routeId}/reopen`, { method: "POST", body: ids ? { ids } : {} })),
     deletePlace: (id) => act(() => api(`/places/${id}`, { method: "DELETE" })),
     refreshPlace: (id) => act(() => api(`/places/${id}/refresh`, { method: "POST" })),
     updateDestination: (id, body) => act(() => api(`/destinations/${id}`, { method: "PATCH", body })),

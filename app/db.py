@@ -161,8 +161,9 @@ def init_db():
             for row in conn.execute("SELECT id, image FROM inbox WHERE image!=''").fetchall():
                 path = upload_dir() / row["image"]
                 conn.execute("UPDATE inbox SET image_size=? WHERE id=?", (path.stat().st_size if path.is_file() else 0, row["id"]))
-        # Saved routes: an order through some of a destination's places, with a name. A destination can
-        # hold several. (Databases from long ago may still carry an unused table called "routes".)
+        # Saved routes: an order through some of a person's places, in one destination or several, with a name.
+        # destination_id is only where the route is kept, and moves on when that destination goes
+        # (places._drop_dest). (Databases from long ago may still carry an unused table called "routes".)
         conn.execute(
             """CREATE TABLE IF NOT EXISTS saved_routes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
@@ -170,6 +171,8 @@ def init_db():
             name TEXT NOT NULL, plan TEXT NOT NULL, created TEXT NOT NULL)"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS saved_routes_user ON saved_routes(user_id)")
+        if "done" not in _columns(conn, "saved_routes"):  # the day the route was finished, or empty
+            conn.execute("ALTER TABLE saved_routes ADD COLUMN done TEXT DEFAULT ''")
         # A destination used to hold one route, in a column of its own. Carry each over, once.
         for row in conn.execute("SELECT id, user_id, route FROM destinations WHERE route IS NOT NULL AND route!=''").fetchall():
             conn.execute("INSERT INTO saved_routes (user_id,destination_id,name,plan,created) VALUES (?,?,?,?,?)",

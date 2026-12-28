@@ -73,9 +73,25 @@ export default function Finds({ finds, row }) {
   );
 }
 
-/** One of Google's matches, with a button that saves it. */
-export function FindRow({ place, onAdd }) {
+/** One of Google's matches, with a button that saves it. One you have already saved says where it is instead,
+ *  and `onSaved` opens it, or ticks it when `picked` holds the ids ticked so far. */
+export function FindRow({ place, onAdd, onSaved, picked }) {
+  const { data } = useApp();
   const [busy, setBusy] = useState(false);
+  const saved = place.saved_id ? data.places.find((p) => p.id === place.saved_id) : null;
+  if (saved) {
+    const on = picked?.includes(saved.id);
+    const text = <span className="opt-text"><b>{saved.name}</b><small>Saved in {data.destinations.find((d) => d.id === saved.destination_id)?.name}</small></span>;
+    return picked ? (
+      <button className={`opt route-pick${on ? " on" : ""}`} role="checkbox" aria-checked={on} onClick={() => onSaved(saved)}>
+        <span className={`box${on ? " on" : ""}`} aria-hidden="true">{on && <Icon name="check" size={15} />}</span>{text}
+      </button>
+    ) : (
+      <button className="opt more-google" onClick={() => onSaved(saved)}>
+        <span className="opt-icon"><Icon name="pin" /></span>{text}<Icon name="chevron" size={18} />
+      </button>
+    );
+  }
   return (
     <div className="opt find">
       <span className="opt-icon"><Icon name="pin" /></span>
