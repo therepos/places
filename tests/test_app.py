@@ -540,53 +540,59 @@ def test_several_places_at_once(alice, bob):
         assert alice.post("/api/places/bulk", json=bad).status_code == 422
 
 
-def test_routes_are_saved_with_their_destination(alice, bob):
+def test_routes_are_saved_and_kept(alice, bob):
     made = [alice.post("/api/places", json={"name": f"Stop {i}", "lat": 1.28 + i / 100, "lng": 103.85, "destination_name": "Singapore"}).json() for i in range(3)]
     dest, ids = made[0]["destination"]["id"], [m["place"]["id"] for m in made]
     other = alice.post("/api/places", json={"name": "Elsewhere", "lat": 35.6, "lng": 139.7, "destination_name": "Tokyo"}).json()["place"]["id"]
     routes = lambda who=alice: who.get("/api/state").json()["routes"]
     assert routes() == [] and "route" not in made[0]["destination"]
-    # A destination keeps several, each with a name. Left unnamed they are numbered.
-    one = alice.post(f"/api/destinations/{dest}/routes", json={"ids": [ids[2], ids[0]], "start": ids[2]}).json()["route"]
-    assert one == {"id": one["id"], "destination_id": dest, "name": "Route 1", "ids": [ids[2], ids[0]], "start": ids[2], "here": None, "label": ""}
-    two = alice.post(f"/api/destinations/{dest}/routes", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}}).json()["route"]
+    # A person keeps several, each with a name. Left unnamed they are numbered.
+    one = alice.post("/api/routes", json={"ids": [ids[2], ids[0]], "start": ids[2]}).json()["route"]
+    assert one == {"id": one["id"], "name": "Route 1", "done": "", "ids": [ids[2], ids[0]], "start": ids[2], "here": None, "label": ""}
+    two = alice.post("/api/routes", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}}).json()["route"]
     assert (two["name"], two["start"], two["here"]) == ("Route 2", "me", {"lat": 1.3, "lng": 103.8})
     # A start that was searched for is a named point. It is kept with the route, not added to the places.
-    three = alice.post(f"/api/destinations/{dest}/routes", json={"ids": ids, "here": {"lat": 1.2838, "lng": 103.8591}, "label": " Marina Bay Sands ", "name": "  Day   1 "}).json()["route"]
+    three = alice.post("/api/routes", json={"ids": ids, "here": {"lat": 1.2838, "lng": 103.8591}, "label": " Marina Bay Sands ", "name": "  Day   1 "}).json()["route"]
     assert (three["name"], three["start"], three["label"]) == ("Day 1", "point", "Marina Bay Sands")
     assert len(alice.get("/api/state").json()["places"]) == 4
     assert [r["name"] for r in routes()] == ["Route 1", "Route 2", "Day 1"] and routes(bob) == []
-    assert alice.post(f"/api/destinations/{dest}/routes", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}, "label": "x" * 121}).status_code == 422
-    # Only this destination's own places, a start that is on the route, and somewhere to start from.
-    assert alice.post(f"/api/destinations/{dest}/routes", json={"ids": [ids[0], other], "start": ids[0]}).status_code == 400
-    assert alice.post(f"/api/destinations/{dest}/routes", json={"ids": ids[:2], "start": ids[2]}).status_code == 400
-    assert alice.post(f"/api/destinations/{dest}/routes", json={"ids": ids}).status_code == 400
-    assert bob.post(f"/api/destinations/{dest}/routes", json={"ids": ids, "start": ids[0]}).status_code == 404
+    assert alice.post("/api/routes", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}, "label": "x" * 121}).status_code == 422
+    # Only places this person saved, a start that is on the route, and somewhere to start from.
+    assert alice.post("/api/routes", json={"ids": [ids[0], 99999], "start": ids[0]}).status_code == 400
+    assert alice.post("/api/routes", json={"ids": ids[:2], "start": ids[2]}).status_code == 400
+    assert alice.post("/api/routes", json={"ids": ids}).status_code == 400
+    assert bob.post("/api/routes", json={"ids": ids, "start": ids[0]}).status_code == 400
     # Renaming, and nobody else's.
     assert alice.patch(f"/api/routes/{two['id']}", json={"name": " Food crawl "}).json()["route"]["name"] == "Food crawl"
     assert alice.patch(f"/api/routes/{two['id']}", json={"name": "   "}).status_code == 400
     assert bob.patch(f"/api/routes/{two['id']}", json={"name": "Mine"}).status_code == 404
     assert bob.delete(f"/api/routes/{two['id']}").status_code == 404 and bob.post(f"/api/routes/{two['id']}/done").status_code == 404
+    assert bob.post(f"/api/routes/{two['id']}/reopen", json={}).status_code == 404
     # A route can be given other stops and another start. It keeps its name unless one is sent.
     changed = alice.put(f"/api/routes/{two['id']}", json={"ids": [ids[1], ids[0]], "start": ids[1]}).json()["route"]
     assert (changed["id"], changed["name"], changed["ids"], changed["start"], changed["here"]) == (two["id"], "Food crawl", [ids[1], ids[0]], ids[1], None)
     assert alice.put(f"/api/routes/{two['id']}", json={"ids": ids, "here": {"lat": 1.3, "lng": 103.8}, "name": "Lunch"}).json()["route"]["name"] == "Lunch"
-    assert alice.put(f"/api/routes/{two['id']}", json={"ids": [ids[0], other], "start": ids[0]}).status_code == 400
+    assert alice.put(f"/api/routes/{two['id']}", json={"ids": [ids[0], 99999], "start": ids[0]}).status_code == 400
     assert bob.put(f"/api/routes/{two['id']}", json={"ids": ids, "start": ids[0]}).status_code == 404
     alice.patch(f"/api/routes/{two['id']}", json={"name": "Food crawl"})
     # A freed number is used again.
     assert alice.delete(f"/api/routes/{one['id']}").json() == {"ok": True}
-    assert alice.post(f"/api/destinations/{dest}/routes", json={"ids": ids[:2], "start": ids[0]}).json()["route"]["name"] == "Route 1"
-    # Done marks the stops still to visit as visited, and lets the route go. Other routes are untouched.
+    assert alice.post("/api/routes", json={"ids": ids[:2], "start": ids[0]}).json()["route"]["name"] == "Route 1"
+    # Done marks the stops still to visit as visited, and keeps the route as a finished one. Others are untouched.
     alice.patch(f"/api/places/{ids[0]}", json={"visited": True})
+    visited = lambda: sorted(p["id"] for p in alice.get("/api/state").json()["places"] if p["visited"])
     assert sorted(alice.post(f"/api/routes/{three['id']}/done").json()["visited"]) == [ids[1], ids[2]]
-    state = alice.get("/api/state").json()
-    assert all(p["visited"] for p in state["places"] if p["id"] in ids) and not next(p for p in state["places"] if p["id"] == other)["visited"]
-    assert sorted(r["name"] for r in state["routes"]) == ["Food crawl", "Route 1"]
+    assert visited() == ids
+    assert {r["name"]: bool(r["done"]) for r in routes()} == {"Food crawl": False, "Day 1": True, "Route 1": False}
+    # Undo puts back only what Done changed. Reopening on its own puts every stop back.
+    alice.post(f"/api/routes/{three['id']}/reopen", json={"ids": [ids[1], ids[2], other]})
+    assert visited() == ids[:1] and not any(r["done"] for r in routes())
+    alice.post(f"/api/routes/{three['id']}/done")
+    assert sorted(alice.post(f"/api/routes/{three['id']}/reopen", json={}).json()["unvisited"]) == ids and visited() == []
     # A backup does not carry routes, because place ids change on restore.
     exported = json.loads(alice.get("/api/export").content)
     assert "routes" not in exported and all("route" not in d for d in exported["destinations"])
-    # Routes go with their destination.
+    # Routes go with their last place.
     alice.post("/api/places/bulk", json={"ids": ids, "action": "delete"})
     assert routes() == []
 
@@ -600,7 +606,32 @@ def test_a_route_from_the_single_route_days_is_carried_over(alice):
     conn = sqlite3.connect(db_path()); conn.execute("UPDATE destinations SET route=? WHERE id=?", (old, dest)); conn.commit(); conn.close()
     init_db(); init_db()  # starting twice must not copy it twice
     routes = alice.get("/api/state").json()["routes"]
-    assert [(r["name"], r["destination_id"], r["ids"], r["start"]) for r in routes] == [("Route 1", dest, [pid], "me")]
+    assert [(r["name"], r["ids"], r["start"], r["done"]) for r in routes] == [("Route 1", [pid], "me", "")]
+
+
+def test_a_route_can_run_through_several_destinations(alice):
+    save = lambda name, lat, where: alice.post("/api/places", json={"name": name, "lat": lat, "lng": 103.8, "destination_name": where}).json()
+    bugis, mall, kopi = save("Bugis+", 1.30, "Singapore"), save("Mid Valley", 2.50, "Johor Bahru"), save("Kopi", 3.85, "Batu Pahat")
+    ids = [m["place"]["id"] for m in (bugis, mall, kopi)]
+    sg, jb, bp = [m["destination"]["id"] for m in (bugis, mall, kopi)]
+    assert len({sg, jb, bp}) == 3
+    one = alice.post("/api/routes", json={"ids": ids, "start": ids[0]}).json()["route"]
+    kept = lambda: [r["id"] for r in alice.get("/api/state").json()["routes"]]
+    # It outlives the destination it began in, however that goes: merged, or emptied place by place.
+    assert alice.post(f"/api/destinations/{sg}/merge", json={"into": jb}).status_code == 200 and kept() == [one["id"]]
+    alice.post("/api/places/bulk", json={"ids": ids[:2], "action": "delete"})
+    assert [d["id"] for d in alice.get("/api/state").json()["destinations"]] == [bp] and kept() == [one["id"]]
+    assert alice.post(f"/api/routes/{one['id']}/done").json()["visited"] == ids[2:]
+    alice.delete(f"/api/places/{ids[2]}")
+    assert kept() == []
+
+
+def test_adding_a_place_already_saved_says_where_it_is(alice, fake_google):
+    first = alice.post("/api/places", json={"google_place_id": "gid_midvalley_05"}).json()
+    found = alice.get("/api/search", params={"q": "Mid Valley"}).json()["results"][0]
+    assert found["saved_id"] == first["place"]["id"]
+    again = alice.post("/api/places", json={"google_place_id": "gid_midvalley_05"}).json()
+    assert again["duplicate"] is True and again["destination"] == first["destination"]
 
 
 def test_several_places_can_be_moved_to_another_destination(alice, bob):
