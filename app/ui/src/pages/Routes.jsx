@@ -11,6 +11,7 @@ export default function Routes({ wide }) {
   const app = useApp();
   const { data, units } = app;
   const [menu, setMenu] = useState(false);
+  const [more, setMore] = useState(false); // the menu for the routes ticked
   const [picked, setPicked] = useState(null); // null, or the ids ticked while selecting
   const picking = picked !== null;
   const hold = useRef({ timer: null, fired: false, touch: false });
@@ -49,6 +50,7 @@ export default function Routes({ wide }) {
   const putBack = async (old) => { for (const r of old) await app.restoreRoute(r); };
   const remove = async () => {
     const old = chosen;
+    setMore(false);
     setPicked(null);
     for (const r of old) await app.removeRoute(r.id);
     app.notify(`${many(old.length)} deleted`, { label: "Undo", run: () => putBack(old) });
@@ -126,7 +128,7 @@ export default function Routes({ wide }) {
           {/* One route can be edited at a time. The others act on every route ticked. A completed one can only be deleted here. */}
           <button disabled={chosen.length !== 1 || anyFinished} onClick={edit}><Icon name="note" size={22} />Edit</button>
           <button disabled={!chosen.length || anyFinished} onClick={finish}><Icon name="check" size={22} />Mark visited</button>
-          <button className="danger" disabled={!chosen.length} onClick={remove}><Icon name="trash" size={22} />Delete</button>
+          <button disabled={!chosen.length} onClick={() => setMore(true)}><Icon name="more" size={22} />More</button>
         </div>
       ) : !wide && (
         <>
@@ -135,6 +137,11 @@ export default function Routes({ wide }) {
         </>
       )}
 
+      {more && (
+        <Sheet title={`${chosen.length} selected`} onClose={() => setMore(false)}>
+          <Option icon="trash" label="Delete" hint="The places on them stay" danger onClick={remove} />
+        </Sheet>
+      )}
       {menu && (
         <Sheet title="Routes" onClose={() => setMenu(false)}>
           <Option icon="check" label="Select" hint="Edit, mark visited or delete routes" onClick={() => { setMenu(false); setPicked([]); }} />

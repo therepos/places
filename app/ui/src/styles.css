@@ -264,6 +264,8 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .place-row.sub:hover, .place-row.sub.on, .place-row.sub.picked { margin-left: 13px; margin-right: -12px; padding-left: 14px; border-radius: 0 14px 14px 0; border-left-color: var(--line); }
 .num.off.fav { background: var(--accent); box-shadow: none; }
 .place-row .take-off { width: 44px; height: 44px; margin: 6px -10px 0 0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--soft); border-radius: 50%; }
+/* Where a route sets out from, when that is not one of its stops. It looks as it does on the map. */
+.num.start { width: 18px; height: 18px; margin: 18px 4px 0; background: var(--bg); border: 5px solid var(--blue); } .num.start.me { background: var(--blue); border: 0; width: 14px; height: 14px; margin: 20px 6px 0; }
 .place-row.done b { color: var(--soft); font-weight: 400; }
 .place-row.done .sub, .place-row.done .d, .place-row.done .d em, .place-row.done .d em.open, .place-row.done q { color: var(--soft); }
 .num.off { background: none; box-shadow: inset 0 0 0 2px var(--soft); width: 12px; height: 12px; margin: 21px 7px 0; }
@@ -292,7 +294,6 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .dest-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; display: flex; align-items: center; min-height: 68px; background: var(--bg); border-top: 1px solid var(--line); padding-bottom: var(--safe-b); }
 .dest-bar.acts button, .dest-bar.acts a { flex: 1; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink); }
 .bar-icon { position: relative; display: inline-flex; } .bar-icon .badge { position: absolute; left: 13px; top: -7px; }
-.dest-bar.acts button.danger { color: var(--danger); }
 .dest-bar.acts button:disabled { color: var(--soft); opacity: .55; }
 /* Google's matches under a search, and the row that asks for them. */
 .finds .list-head { margin: 14px 4px 2px; }

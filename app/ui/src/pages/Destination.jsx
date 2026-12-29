@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate, useBackCloses, useLocation } from "../router.jsx";
 import { KINDS, countryOf, destinationsOf, directionsUrl, drawer, formatKm, kindOf, km, mapsAppFor, matchParts, noteRecentDestination, onOurMap, openState, placeMatches, recentDestination, routeStops, routeUrl, shortDate, suggestOrder, todayHours } from "../util.js";
@@ -333,6 +334,7 @@ export default function Destination({ id, wide, selectedId }) {
   // These leave first, so that the route is not missing from under the screen that shows it.
   const removeRoute = async () => {
     const old = plan;
+    flushSync(() => setMenu(null)); // the menu holds a step of its own, which has to go before the step back
     goBack("/routes");
     if (await app.removeRoute(old.id)) app.notify("Deleted", { label: "Undo", run: async () => { if (await app.restoreRoute(old)) app.notify("Back in Routes"); } });
   };
@@ -465,7 +467,7 @@ export default function Destination({ id, wide, selectedId }) {
       <button disabled={!chosen.length} onClick={() => bulk(allVisited ? "unvisited" : "visited")}><Icon name={allVisited ? "refresh" : "check"} size={22} />{allVisited ? "To visit" : "Visited"}</button>
       <button disabled={!chosen.length} onClick={() => bulk(allFavorite ? "unfavorite" : "favorite")}><Icon name={allFavorite ? "starFill" : "star"} size={22} />{allFavorite ? "Unfavorite" : "Favorite"}</button>
       <button disabled={!chosen.length} onClick={() => setMenu("move")}><Icon name="move" size={22} />Move</button>
-      <button className="danger" disabled={!chosen.length} onClick={() => setMenu("delete")}><Icon name="trash" size={22} />Delete</button>
+      <button disabled={!chosen.length} onClick={() => setMenu("more")}><Icon name="more" size={22} />More</button>
     </div>
   ) : planned && draft ? (
     <div className="dest-bar acts route" role="toolbar" aria-label="New route">
@@ -481,7 +483,6 @@ export default function Destination({ id, wide, selectedId }) {
       {finished
         ? <button onClick={reopenRoute}><Icon name="refresh" size={22} />Reopen</button>
         : <button onClick={finishRoute}><Icon name="check" size={22} />Mark visited</button>}
-      <button className="danger" onClick={removeRoute}><Icon name="trash" size={22} />Delete</button>
     </div>
   ) : !wide ? <Tabs path={`/d/${id}`} /> : null;
 
@@ -547,6 +548,14 @@ export default function Destination({ id, wide, selectedId }) {
           <div key={i}>
             {title && <h2 className="list-head">{title} · {rows.length}</h2>}
             <ol className="place-list">
+              {planned && fromPoint && (
+                <li key="start">
+                  <div className="place-row from">
+                    <span className={`num start${plan.start === "me" ? " me" : ""}`} aria-hidden="true" />
+                    <span className="main"><span className="t"><b>{plan.start === "me" ? "My location" : plan.label}</b><span className="sub">Start</span></span></span>
+                  </div>
+                </li>
+              )}
               {ticking && !finding ? rows.map(listRow) : rows.filter(inView).flatMap((p) => [row(p), p.kids > 0 && !groupsOpen && (
                 <li key={`group ${p.id}`} className="group-toggle">
                   <button aria-expanded={opened.has(p.id)} onClick={() => setOpened((now) => { const next = new Set(now); if (!next.delete(p.id)) next.add(p.id); return next; })}>
@@ -587,6 +596,12 @@ export default function Destination({ id, wide, selectedId }) {
         </Sheet>
       )}
       {menu === "start" && <StartSheet stops={routable} was={editing} drawn={drawn} near={near} busy={locating} onClose={() => setMenu(null)} onRoute={routeFrom} />}
+      {/* Delete is always behind a menu, never a button that can be tapped by mistake. */}
+      {menu === "more" && (
+        <Sheet title={`${chosen.length} selected`} onClose={() => setMenu(null)}>
+          <Option icon="trash" label="Delete" danger onClick={() => setMenu("delete")} />
+        </Sheet>
+      )}
       {menu === "delete" && (
         <Sheet title={`Delete ${count(chosen.length, "place", "places")}?`} onClose={() => setMenu(null)}>
           <p className="sheet-note">{chosen.length <= 3 ? chosen.map((p) => p.name).join(", ") : `${chosen.length} places`}. Your notes on them go too. This cannot be undone.</p>
@@ -600,6 +615,7 @@ export default function Destination({ id, wide, selectedId }) {
         <Sheet title={plan.name} onClose={() => setMenu(null)}>
           <Option icon="note" label="Rename" onClick={() => setMenu("route-name")} />
           {!finished && <Option icon="check" label="Edit" hint="Add or take away stops" onClick={() => { setMenu(null); navigate(`/route?edit=${plan.id}`, { replace: true }); }} />}
+          <Option icon="trash" label="Delete" hint="The places on it stay" danger onClick={removeRoute} />
         </Sheet>
       )}
       {menu === "route-name" && plan && <RouteName title="Rename route" initial={plan.name} onClose={() => setMenu(null)}
