@@ -209,7 +209,7 @@ A key stays on the server. It is sent to Google in a request header only, never 
 
 ### Settings
 
-Every setting is listed in `.env.example`. Copy it to `.env` next to `docker-compose.yml`, or load it into a Portainer stack with "Load variables from .env file".
+Every setting is listed in `places.env`. Copy it to `.env` next to `docker-compose.yml`, or load it into a Portainer stack with "Load variables from .env file".
 
 | Variable | Default | Purpose |
 |---|---|---|
