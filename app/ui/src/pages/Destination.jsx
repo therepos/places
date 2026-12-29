@@ -331,21 +331,24 @@ export default function Destination({ id, wide, selectedId }) {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
+  const leaveRoute = () => {
+    flushSync(() => setMenu(null)); // the menu holds a step of its own, which has to go before the step back
+    goBack("/routes");
+  };
   // These leave first, so that the route is not missing from under the screen that shows it.
   const removeRoute = async () => {
     const old = plan;
-    flushSync(() => setMenu(null)); // the menu holds a step of its own, which has to go before the step back
-    goBack("/routes");
+    leaveRoute();
     if (await app.removeRoute(old.id)) app.notify("Deleted", { label: "Undo", run: async () => { if (await app.restoreRoute(old)) app.notify("Back in Routes"); } });
   };
   // The route was walked: every stop becomes visited, and the route is kept among the completed ones.
   const finishRoute = async () => {
     const old = plan;
-    goBack("/routes");
+    leaveRoute();
     const res = await app.finishRoute(old.id);
     if (res) app.notify(`${old.name} completed`, { label: "Undo", run: () => app.reopenRoute(old.id, res.visited) });
   };
-  const reopenRoute = async () => { if (await app.reopenRoute(plan.id)) app.notify("Every stop is to visit again"); };
+  const reopenRoute = async () => { setMenu(null); if (await app.reopenRoute(plan.id)) app.notify("Every stop is to visit again"); };
   // Google Maps takes a whole route in one link. Other map apps take one destination, so they get the next stop.
   const through = planned ? destinationsOf(stops, app.data.destinations) : [];
   const lead = planned ? through[0] : dest;
@@ -475,16 +478,10 @@ export default function Destination({ id, wide, selectedId }) {
       <button onClick={() => navigate("/route?edit=new", { replace: true })}><Icon name="note" size={22} />Edit</button>
       <button onClick={cancelDraft}><Icon name="x" size={22} />Cancel</button>
     </div>
-  ) : planned ? (
-    <div className="dest-bar acts route" role="toolbar" aria-label="Route">
-      {/* Google Maps takes the whole route. Other map apps take one place, so they get the next stop. */}
-      <a href={mapsApp === "google" ? routeUrl(fromPoint ? stops : stops.slice(1), plan.start === "point" ? plan.here : fromPoint ? null : stops[0]) : directionsUrl(mapsApp, stops[0])}
-        target="_blank" rel="noopener noreferrer"><Icon name="nav" size={22} />{MAP_NAMES[mapsApp]}</a>
-      {finished
-        ? <button onClick={reopenRoute}><Icon name="refresh" size={22} />Reopen</button>
-        : <button onClick={finishRoute}><Icon name="check" size={22} />Mark visited</button>}
-    </div>
-  ) : !wide ? <Tabs path={`/d/${id}`} /> : null;
+  ) : !wide ? <Tabs path={planned ? "/route" : `/d/${id}`} /> : null;
+  // Google Maps takes the whole route. Other map apps take one place, so they get the next stop.
+  const mapsHref = !planned ? "" : mapsApp !== "google" ? directionsUrl(mapsApp, stops[0])
+    : routeUrl(fromPoint ? stops : stops.slice(1), plan.start === "point" ? plan.here : fromPoint ? null : stops[0]);
 
   return (
     <div className={`dest-page${selected && wide ? " has-panel" : ""}${wide && listHidden ? " list-hidden" : ""}`}>
@@ -524,6 +521,7 @@ export default function Destination({ id, wide, selectedId }) {
             </>
           ) : (
             <>
+              {planned && !draft && <a className="icon-btn" href={mapsHref} target="_blank" rel="noopener noreferrer" aria-label={`Open in ${MAP_NAMES[mapsApp]}`} title={MAP_NAMES[mapsApp]}><Icon name="nav" /></a>}
               {!draft && <button className="icon-btn" onClick={() => setMenu(planned ? "route-menu" : "menu")} aria-label={`Options for ${title}`}><Icon name="more" /></button>}
             </>
           )}
@@ -613,8 +611,11 @@ export default function Destination({ id, wide, selectedId }) {
       )}
       {menu === "route-menu" && plan && (
         <Sheet title={plan.name} onClose={() => setMenu(null)}>
+          {finished
+            ? <Option icon="refresh" label="Reopen" hint="Every stop is to visit again" onClick={reopenRoute} />
+            : <Option icon="check" label="Mark visited" hint="Every stop, and the route moves to Completed" onClick={finishRoute} />}
           <Option icon="note" label="Rename" onClick={() => setMenu("route-name")} />
-          {!finished && <Option icon="check" label="Edit" hint="Add or take away stops" onClick={() => { setMenu(null); navigate(`/route?edit=${plan.id}`, { replace: true }); }} />}
+          {!finished && <Option icon="route" label="Edit" hint="Add or take away stops" onClick={() => { setMenu(null); navigate(`/route?edit=${plan.id}`, { replace: true }); }} />}
           <Option icon="trash" label="Delete" hint="The places on it stay" danger onClick={removeRoute} />
         </Sheet>
       )}

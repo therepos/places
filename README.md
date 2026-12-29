@@ -78,16 +78,16 @@ With two places or more on the list, tap **Next** and choose where the route sta
 - **Edit** goes back to the list, to add or take off places.
 - **Cancel** throws it away. Nothing is kept until you save.
 
-Saved routes live under the **Routes** tab, on all your devices, headed by the destinations they run through. Open one and its bar offers:
+Saved routes live under the **Routes** tab, on all your devices, headed by the destinations they run through. Open one, and the arrow at the top opens it in Google Maps, or your map app. The tabs at the bottom stay, as they do in a destination. The three-dot menu offers:
 
-- **Google Maps**, or your map app, which opens the route.
 - **Mark visited.** Marks every stop visited and moves the route to **Completed**, at the end of the tab.
+- **Rename.**
+- **Edit.** Opens the list of its places: add or take some off, tap **Next**, and save. The route keeps its name unless you type another.
+- **Delete.** Lets the route go and marks nothing.
 
-A stop you mark visited drops off its route. When the last one is, the route is completed too. A completed route shows all its stops again, and **Reopen** puts them back to visit.
+A stop you mark visited drops off its route. When the last one is, the route is completed too. A completed route shows all its stops again, and its menu has **Reopen**, which puts them back to visit.
 
 A start that is not one of the stops is shown above them, without a number.
-
-The three-dot menu on a route offers **Rename**, **Edit** and **Delete**, which lets the route go and marks nothing. Edit opens the list of its places: add or take some off, tap **Next**, and save. The route keeps its name unless you type another.
 
 On the Routes tab itself, hold a route, or open the three-dot menu and tap **Select**, to tick several. **Mark visited**, and **Delete** under **More**, then act on all of them, and **Edit** on one.
 
