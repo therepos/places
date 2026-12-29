@@ -12,7 +12,7 @@ export default function Tabs({ path }) {
       <Link to="/" className={home ? "on" : ""} aria-current={path === "/" ? "page" : undefined}>
         <span className="tab-icon"><Icon name="globe" size={20} /></span>Destinations
       </Link>
-      <Link to="/routes" className={path === "/routes" ? "on" : ""} aria-current={path === "/routes" ? "page" : undefined}>
+      <Link to="/routes" className={path === "/routes" || path === "/route" ? "on" : ""} aria-current={path === "/routes" ? "page" : undefined}>
         <span className="tab-icon"><Icon name="route" size={20} /></span>Routes
       </Link>
       <Link to="/inbox" className={path === "/inbox" ? "on" : ""} aria-current={path === "/inbox" ? "page" : undefined}>
