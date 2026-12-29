@@ -70,11 +70,12 @@ Distances are straight lines, so the real walk is somewhat longer.
 
 ### Routes
 
-Start one from the **Routes** tab with **+**, then search or use the filter to find places, and tick the ones to visit. They can be in any of your destinations, so a route can cross from one to another, such as Singapore to Johor Bahru. With the search and filter cleared, the list and the map show just what you have ticked. You can also start inside a destination, from its three-dot menu and **Select**; search there to tick a place from elsewhere. While ticking, the search field also adds places you have not saved yet.
+Start one from the **Routes** tab with **+**, then search or use the filter to find places, tick the ones to visit and tap **Add**. That brings you back to the list of places on the route, where **×** takes one off, and you can search for more. They can be in any of your destinations, so a route can cross from one to another, such as Singapore to Johor Bahru. You can also start inside a destination, from its three-dot menu and **Select**; search there to tick a place from elsewhere. While ticking, the search field also adds places you have not saved yet.
 
-After you tick places and tap **Next**, you choose where the route starts: your location, one of the ticked places, or anywhere else you find by search or filter. The new route is then shown by itself: only its stops, in order.
+With two places or more on the list, tap **Next** and choose where the route starts: your location, one of its places, or anywhere else you find by search or filter. The new route is then shown by itself: only its stops, in order.
 
 - **Save** keeps it. It asks for a name, offered as "Route 1", which you can type over.
+- **Edit** goes back to the list, to add or take off places.
 - **Cancel** throws it away. Nothing is kept until you save.
 
 Saved routes live under the **Routes** tab, on all your devices, headed by the destinations they run through. Open one and its bar offers:
@@ -85,7 +86,7 @@ Saved routes live under the **Routes** tab, on all your devices, headed by the d
 
 A stop you mark visited drops off its route. When the last one is, the route is completed too. A completed route shows all its stops again, and **Reopen** puts them back to visit.
 
-The three-dot menu on a route offers **Rename** and **Edit**. Edit opens the list of ticked places with the route's stops in it: add or take away places, tap **Next**, and save. The route keeps its name unless you type another.
+The three-dot menu on a route offers **Rename** and **Edit**. Edit opens the list of its places: add or take some off, tap **Next**, and save. The route keeps its name unless you type another.
 
 On the Routes tab itself, hold a route, or open the three-dot menu and tap **Select**, to tick several. **Mark visited** and **Delete** then act on all of them, and **Edit** on one.
 

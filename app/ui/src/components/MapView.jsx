@@ -19,7 +19,7 @@ function pinIcon(p, selected) {
 
 /** Map of a destination's places. `places` items: {id, lat, lng, name, num, visited}. */
 /** `padRight` is the width of anything covering the right edge of the map, such as the place panel.
- *  The map is framed on its places and on all of `route`. With no places it shows `centre`, and says `empty`. */
+ *  The map is framed on its places, or only on those marked `focus` when there are any, and on all of `route`. With no places it shows `centre`, and says `empty`. */
 export default function MapView({ places, selectedId, onSelect, me, onLocate, locating, tiles, padRight = 0, centre, route, empty = "Places saved without a map position are listed below." }) {
   const el = useRef(null);
   const map = useRef(null);
@@ -27,6 +27,7 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
   const meLayer = useRef(null);
   const routeLayer = useRef(null);
   const fitted = useRef("");
+  const move = useRef(null); // the timer of the map's next move
 
   useEffect(() => {
     const m = L.map(el.current, { zoomControl: false, attributionControl: true });
@@ -47,6 +48,7 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
       ro.disconnect();
       // Leaving the screen while the map is still gliding to its places: stop it first, or the glide
       // finishes on a map that is no longer there and throws.
+      clearTimeout(move.current);
       m.stop();
       m._animatingZoom = false;
       m.off();
@@ -56,6 +58,12 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
 
   useEffect(() => {
     const m = map.current;
+    // Leaflet drops a move that comes while it is still zooming to the one before, and several can come at
+    // once as a screen changes. So a move waits a moment and for any zoom to finish, and only the latest is made.
+    const go = (next) => {
+      clearTimeout(move.current);
+      move.current = setTimeout(() => (m._animatingZoom ? go(next) : next()), 40);
+    };
     layer.current.clearLayers();
     for (const p of places) {
       const marker = L.marker([p.lat, p.lng], {
@@ -68,15 +76,17 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
     // Nothing to pin yet: show the destination's area rather than the whole world.
     if (!places.length && centre && fitted.current !== "centre") {
       fitted.current = "centre";
-      m.setView([centre.lat, centre.lng], 11);
+      go(() => m.setView([centre.lat, centre.lng], 11));
     }
     // Re-frame only when the set of places changes, not on every selection.
-    const signature = `${route ? "route " : ""}${places.map((p) => p.id).sort().join(",")}`;
+    const focus = places.filter((p) => p.focus);
+    const framed = focus.length ? focus : places;
+    const signature = `${route ? "route " : ""}${framed.map((p) => p.id).sort().join(",")}`;
     if (places.length && signature !== fitted.current) {
       fitted.current = signature;
-      const frame = [...places, ...(route || [])]; // a route may set out from somewhere that has no pin
-      if (frame.length === 1) m.setView([frame[0].lat, frame[0].lng], 15);
-      else m.fitBounds(L.latLngBounds(frame.map((p) => [p.lat, p.lng])), { paddingTopLeft: [36, 36], paddingBottomRight: [36 + padRight, 36], maxZoom: 16 });
+      const frame = [...framed, ...(route || [])]; // a route may set out from somewhere that has no pin
+      if (frame.length === 1) go(() => m.setView([frame[0].lat, frame[0].lng], 15));
+      else go(() => m.fitBounds(L.latLngBounds(frame.map((p) => [p.lat, p.lng])), { paddingTopLeft: [36, 36], paddingBottomRight: [36 + padRight, 36], maxZoom: 16 }));
     }
   }, [places, selectedId, onSelect, centre, route]);
 
