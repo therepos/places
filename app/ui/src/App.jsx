@@ -138,7 +138,7 @@ function Confirm() {
   return (
     <div className="empty" role="status">
       <h1>{state === "working" ? "Confirming your email…" : state === "done" ? "Your email is confirmed" : "This link is no longer valid"}</h1>
-      {state === "failed" && <p>Open Settings and save your email again to get a new link.</p>}
+      {state === "failed" && <p>Open Settings and tap Resend to get a new link.</p>}
       {state !== "working" && <Link className="btn" to={state === "done" ? "/" : "/settings"}>{state === "done" ? "Go to destinations" : "Open Settings"}</Link>}
     </div>
   );

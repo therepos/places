@@ -516,7 +516,7 @@ def verify(body: TokenIn):
         user = conn.execute("SELECT id, email FROM users WHERE id=?", (row["user_id"],)).fetchone() if row else None
         # The link confirms one address. If the account has since moved to another, it confirms nothing.
         if not user or not row["email"] or row["email"] != user["email"] or _confirmed_owner(conn, user["email"], user["id"]):
-            raise HTTPException(400, "This confirmation link is no longer valid. Save your email again to get a new one.")
+            raise HTTPException(400, "This confirmation link is no longer valid. Sign in and tap Resend in Settings to get a new one.")
         conn.execute("UPDATE users SET email_verified=1, pending=0 WHERE id=?", (user["id"],))
         # Nobody else may keep holding this address unconfirmed.
         conn.execute("UPDATE users SET email='' WHERE email=? AND id!=? AND email_verified=0", (user["email"], user["id"]))
@@ -546,6 +546,23 @@ def resend(body: Resend, request: Request, background: BackgroundTasks):
                 return {"ok": True}
             background.add_task(_mail_quietly, *verify_message(conn, user["id"], user["email"]))
     return {"ok": True}
+
+
+@router.post("/resend-mine")
+async def resend_mine(user=Depends(current_user)):
+    """Send your own confirmation email again. You are signed in, so this can say how it went."""
+    if not mailer.enabled():
+        raise HTTPException(400, "Email is not set up on this server.")
+    if not user["email"]:
+        raise HTTPException(400, "Add your email address first.")
+    if user["email_verified"]:
+        raise HTTPException(400, "Your email is already confirmed.")
+    throttle(f"verify-user|{user['id']}", 5, 3600)
+    with db() as conn:
+        message = verify_message(conn, user["id"], user["email"])
+    if not await _mail(*message):
+        raise HTTPException(502, "We could not send the email. Try again in a moment.")
+    return {"ok": True, "sent_to": user["email"]}
 
 
 # ── your own account ───────────────────────────────────────

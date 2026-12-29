@@ -468,8 +468,8 @@ button.fab { border: 0; font: inherit; font-weight: 500; display: inline-flex; a
 .linkbox { display: flex; gap: 8px; align-items: center; background: var(--surface); border-radius: 12px; padding: 8px 8px 8px 14px; margin-top: 10px; }
 .linkbox code { flex: 1; min-width: 0; font: 13px ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card h3 { font-weight: 500; font-size: 15px; margin-bottom: 2px; }
-.mail-test { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; }
-.mail-test .ok { color: var(--ok); } .mail-test .bad { color: var(--danger); }
+.send-mail { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; font-size: 14px; }
+.send-mail .ok { color: var(--ok); } .send-mail .bad { color: var(--danger); }
 .card h3 + .hint { margin: 2px 0 12px; }
 .card.danger { border-color: var(--danger-bg); }
 .text-danger { color: var(--danger); }

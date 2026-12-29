@@ -159,7 +159,7 @@ Each person has their own account and sees only their own places, destinations a
 - **What the admin can do.** Help someone reset a password, disable an account, or remove an account with everything in it.
 - **Resetting someone's password.** If the person has a confirmed email, the reset link is emailed to them and the admin never sees it. If not, the admin gets a link to pass on by hand. That link could also be used by the admin, so the person is told at their next sign-in that the admin reset their password. Set up email to close that gap.
 - **What the admin cannot be stopped from doing.** Whoever runs the server can read the database file directly. The separation is inside the app, not from the server's owner.
-- **Confirmed email.** An address only counts once its owner opens the link sent to it. Until then it cannot receive reset links or be used to sign in, so a mistyped address is harmless.
+- **Confirmed email.** An address only counts once its owner opens the link sent to it. Until then it cannot receive reset links or be used to sign in, so a mistyped address is harmless. **Resend** in Settings sends a new link.
 - **Each person can** change their name, email and password, choose light or dark, km or miles, a default map app, add their own Google key, download a backup, and delete their account.
 
 If the admin is locked out, run this on the server and open the link it prints:
