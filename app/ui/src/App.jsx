@@ -156,7 +156,6 @@ function TopBar() {
           placeholder="Search your places, or paste a link to save it" />
       </form>
       <span className="grow" />
-      <Link to="/add" className="btn small add"><Icon name="plus" /> Add</Link>
       <Link to="/settings" className="avatar" aria-label="Settings">{(app.user.display_name || "?")[0].toUpperCase()}</Link>
     </header>
   );

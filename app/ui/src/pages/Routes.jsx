@@ -83,7 +83,7 @@ export default function Routes({ wide }) {
           </>
         ) : (
           <>
-            {wide && <button className="btn small add" onClick={start}><Icon name="plus" /> New route</button>}
+            {wide && <button className="icon-btn" onClick={start} aria-label="New route" title="New route"><Icon name="plus" /></button>}
             {shown.length > 0 && <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Options for routes"><Icon name="more" /></button>}
           </>
         )}
@@ -91,7 +91,7 @@ export default function Routes({ wide }) {
       {groups.length === 0 ? (
         <div className="empty small">
           <p>No routes yet.</p>
-          <p className="hint">Tap Add and tick the places for a day, from any of your destinations. The route is kept here.</p>
+          <p className="hint">Tap + and add the places for a day, from any of your destinations. The route is kept here.</p>
         </div>
       ) : groups.map(({ key, name, routes }) => (
         <section key={key} aria-label={name}>

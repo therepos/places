@@ -257,11 +257,20 @@ def test_invited_person_is_asked_for_email_when_mail_works(alice, outbox):
         assert c.get("/api/state").status_code == 200
 
 
-def test_admin_email_test(alice, outbox):
+def test_admin_email_test(alice, outbox, monkeypatch):
     assert alice.post("/api/admin/test-email").status_code == 400  # no address of her own yet
     alice.patch("/api/auth/profile", json={"email": "alice@example.test", "password": "alice-pass-1"})
     outbox.clear()
     assert alice.post("/api/admin/test-email").json() == {"ok": True, "sent_to": "alice@example.test"}
+    # When it fails the admin is told what to check, and nothing the mail server said.
+    import smtplib, mailer
+    for problem, hint in ((smtplib.SMTPAuthenticationError(535, b"no such user bob"), "SMTP_PASSWORD"), (TimeoutError(), "SMTP_HOST"),
+                          (smtplib.SMTPSenderRefused(553, b"relaying", "x"), "SMTP_FROM"), (smtplib.SMTPServerDisconnected("x"), "SMTPServerDisconnected")):
+        def fail(*_, problem=problem):
+            raise problem
+        monkeypatch.setattr(mailer, "send", fail)
+        r = alice.post("/api/admin/test-email")
+        assert r.status_code == 502 and hint in r.json()["detail"] and "bob" not in r.json()["detail"]
     assert outbox[0]["subject"] == "Places email test"
 
 

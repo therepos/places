@@ -32,6 +32,8 @@ export default function Inbox() {
       <header className="page-head">
         <h1>Inbox</h1>
         {data.inbox.length > 0 && <span className="sub">{data.inbox.length} to sort</span>}
+        {/* A phone has the round + instead, and an empty inbox has its own button. */}
+        {data.inbox.length > 0 && <Link to="/add" className="icon-btn only-wide" aria-label="Add" title="Add"><Icon name="plus" /></Link>}
       </header>
 
       {pending > 0 && (

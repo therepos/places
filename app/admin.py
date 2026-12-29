@@ -1,5 +1,7 @@
 """What the admin can do: see who has an account, let people in, and help them back in.
 Nothing here reads anyone's places, destinations or inbox."""
+import smtplib
+import ssl
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -133,6 +135,21 @@ def remove_person(user_id: int, admin=Depends(auth.require_admin)):
     return {"ok": True}
 
 
+def _mail_problem(e):
+    """What went wrong with an email, in words the admin can act on. Never what the server said, which may hold account details."""
+    if isinstance(e, smtplib.SMTPAuthenticationError):
+        return "The mail server did not accept the username or password. Check SMTP_USERNAME and SMTP_PASSWORD."
+    if isinstance(e, smtplib.SMTPSenderRefused):
+        return "The mail server does not let this account send from SMTP_FROM."
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        return "The mail server refused your address. Check your email in Settings."
+    if isinstance(e, ssl.SSLError):
+        return "No secure connection to the mail server. Check SMTP_PORT and SMTP_SECURITY."
+    if isinstance(e, OSError) and not isinstance(e, smtplib.SMTPException):
+        return "Could not reach the mail server. Check SMTP_HOST and SMTP_PORT."
+    return f"The mail server refused it: {type(e).__name__}"
+
+
 @router.post("/test-email")
 async def test_email(admin=Depends(auth.require_admin)):
     if not mailer.enabled():
@@ -143,5 +160,5 @@ async def test_email(admin=Depends(auth.require_admin)):
         await run_in_threadpool(mailer.send, admin["email"], "Places email test",
                                 "Email from Places is working.\n\nPassword reset and confirmation links will arrive like this.")
     except Exception as e:
-        raise HTTPException(502, f"The mail server refused it: {type(e).__name__}")
+        raise HTTPException(502, _mail_problem(e))
     return {"ok": True, "sent_to": admin["email"]}

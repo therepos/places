@@ -44,8 +44,19 @@ Record interesting places in a hurry, then see them by destination when planning
 - Visual language is shared with the owner's Dockby app: Roboto (bundled, not from a CDN), neutral greys, one amber accent (`--accent`), hairline cards with 16px corners, pill-shaped controls. Light and dark tokens sit at the top of `styles.css`; dark follows `prefers-color-scheme`. No serif type, no italics.
 - The web manifest must not set `orientation`. On Android, `any` turns the app even when the phone's rotation is locked.
 - Vite must not inline assets (`assetsInlineLimit: 0`): the content security policy only allows files from this site, so a font inlined as a `data:` URL is blocked.
-- At 900 px and wider the shell shows a top bar and a rail, and a place opens as a panel over the map. Below that, pages are full screen with two bottom tabs.
+- At 900 px and wider the shell shows a top bar and a rail, and a place opens as a panel over the map. Below that, pages are full screen with three bottom tabs.
 - `public/sw.js` intercepts the Android share-target POST to `/share`, stores it in IndexedDB (`outbox`), and redirects to `/share?queued=1`. `pages/Share.jsx` uploads it. `store.flushOutbox` retries anything left. `main.share_fallback` handles the POST when the worker is not in control.
+
+## Design rules
+Agreed with the owner. Keep to them, so that every screen works the same way.
+- **One way to do a thing.** No second button for what a search bar, tab or menu on the same screen already does.
+- **Plus stands alone.** Adding is a `+` with an accessible name and no word. Words come with it only on an empty screen, where the button is the one thing to do, for a specific action in a card ("Create invitation link"), and in a bottom bar, where every button has a label.
+- **Amber is for the main add button on a phone** (`.fab`), favorites, ticked pins and counts. A laptop has the search bar at the top instead.
+- **Delete is never a button in view.** It sits last in a three-dot menu, or under More while selecting. It asks first, or can be undone. Move is in the same place. Deleting an account, in Settings, is the exception, and asks.
+- **Bottom bar.** The three tabs stay on every screen you can stay on, a destination and a saved route included. A bar of actions takes their place only while something is being selected or made, and always has a way out.
+- **Lists start short.** Where one picks from everything saved, show what is chosen, and let search or the filter bring up the rest. A filter is a small menu under its button; choosing it again takes it off.
+- **Say where a result is from.** "From Destinations" for what is saved, "From Google" only for what is not.
+- **Every tap answers.** Anything that waits on a server says so on the button, and shows the outcome beside it or in a message.
 
 ## Deliberately left out
 Categories and filter chips, nearby transit and hotels, review mining, notification emails, username changes. See `docs/design-review.html` for why. Email exists only for password reset and address confirmation.

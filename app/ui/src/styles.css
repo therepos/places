@@ -47,7 +47,6 @@ main:focus { outline: none; }
   border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 500; font-size: 15px; border: 1px solid transparent; }
 .btn.block { display: flex; width: 100%; }
 .btn.small { min-height: 40px; padding: 0 16px; font-size: 14px; }
-.btn.add { background: var(--accent); color: var(--on-accent); }
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
 .btn.ghost.done { background: var(--ok-bg); border-color: transparent; color: var(--ok); }
 .btn.danger { background: var(--danger); color: var(--bg); }
@@ -137,7 +136,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .shell.wide .frame { flex: 1; display: flex; min-height: 0; }
 .shell.wide main { flex: 1; min-width: 0; overflow-y: auto; }
 .shell.wide .page { padding-top: 22px; padding-bottom: 60px; }
-.shell.wide .only-narrow { display: none; }
+.shell.wide .only-narrow, .shell:not(.wide) .only-wide { display: none; }
 .shell.wide .toast-zone { bottom: 24px; }
 .topbar { height: 64px; display: flex; align-items: center; gap: 16px; padding: 0 20px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .topbar .wordmark { width: 188px; }
@@ -469,6 +468,8 @@ button.fab { border: 0; font: inherit; font-weight: 500; display: inline-flex; a
 .linkbox { display: flex; gap: 8px; align-items: center; background: var(--surface); border-radius: 12px; padding: 8px 8px 8px 14px; margin-top: 10px; }
 .linkbox code { flex: 1; min-width: 0; font: 13px ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card h3 { font-weight: 500; font-size: 15px; margin-bottom: 2px; }
+.mail-test { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; }
+.mail-test .ok { color: var(--ok); } .mail-test .bad { color: var(--danger); }
 .card h3 + .hint { margin: 2px 0 12px; }
 .card.danger { border-color: var(--danger-bg); }
 .text-danger { color: var(--danger); }
