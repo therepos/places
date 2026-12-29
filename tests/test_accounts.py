@@ -451,3 +451,22 @@ def test_mail_is_encrypted_unless_switched_off_on_purpose(monkeypatch):
         mailer.send("a@b.test", "s", "b"); assert False
     except ValueError:
         pass
+
+
+def test_resend_my_own_confirmation(alice, outbox, monkeypatch):
+    import mailer
+    assert alice.post("/api/auth/resend-mine").status_code == 400  # no address yet
+    alice.patch("/api/auth/profile", json={"email": "alice@example.test", "password": "alice-pass-1"})
+    sent = len(outbox)
+    assert alice.post("/api/auth/resend-mine").json() == {"ok": True, "sent_to": "alice@example.test"}
+    assert len(outbox) == sent + 1 and outbox[-1]["to"] == "alice@example.test"
+    with monkeypatch.context() as m:
+        def fail(*_):
+            raise OSError("mail.internal refused")
+        m.setattr(mailer, "send", fail)
+        r = alice.post("/api/auth/resend-mine")
+        assert r.status_code == 502 and "internal" not in r.json()["detail"]
+    assert alice.post("/api/auth/verify", json={"token": token_in(outbox[-1])}).status_code == 200
+    assert alice.post("/api/auth/resend-mine").status_code == 400  # confirmed: nothing to send
+    with make_client() as c:
+        assert c.post("/api/auth/resend-mine").status_code == 401

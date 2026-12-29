@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { api } from "../api.js";
 import { Link, goBack } from "../router.jsx";
 import Icon from "../components/Icon.jsx";
 import { GUIDE_URL } from "../util.js";
+import SendMail from "../components/SendMail.jsx";
 import Sheet from "../components/Sheet.jsx";
 
 export function Segmented({ value, options, onChange, label }) {
@@ -29,6 +30,18 @@ export default function Settings() {
   const [key, setKey] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
+
+  // The link may be opened in another tab or on another device, so look again on coming back here.
+  const waiting = Boolean(user.email && !user.email_verified);
+  const recheck = () => api("/auth/me").then((me) => me.user?.email_verified && app.adoptUser(me.user)).catch(() => {});
+  useEffect(() => {
+    if (!waiting) return;
+    const back = () => document.visibilityState === "visible" && recheck();
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => { window.removeEventListener("focus", back); document.removeEventListener("visibilitychange", back); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
 
   /** Save a change to the profile and report it. */
   const save = async (body, done) => {
@@ -114,8 +127,11 @@ export default function Settings() {
           <p className="hint">{!app.meta.email_enabled
             ? "This server cannot send email yet, so a forgotten password is reset by the admin."
             : user.email && !user.email_verified
-              ? "Not confirmed yet. Until you open the link we sent, this address cannot be used to reset your password or to sign in."
+              ? "Not confirmed yet. Until you open the link we email you, this address cannot be used to reset your password or to sign in."
               : "Used to reset a forgotten password. Nothing else is sent."}</p>
+          {app.meta.email_enabled && user.email && !user.email_verified && !emailChanged && (
+            <SendMail key={user.email} path="/auth/resend-mine" label="Resend" note="The link works for 48 hours. Check spam too." onError={recheck} />
+          )}
         </form>
         {pw === null ? (
           <button className="card link" onClick={() => setPw({ current: "", next: "", again: "" })}>Change password <Icon name="chevron" size={16} /></button>
