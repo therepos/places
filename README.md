@@ -63,8 +63,7 @@ In a destination, hold a place, or open the three-dot menu and tap **Select**. T
 - **Route.** It starts from your location unless you choose otherwise: one of the ticked places, or, with a Google key, any place you search for, such as your hotel. The sheet for choosing it takes most of the screen, so what you type and what is found stay above the keyboard. The stops are put in the shortest order, numbered on the map and joined by a dotted line, with the distance between each. Google Maps opens every stop as one route. In mainland China, Amap opens the next stop.
 - **Visited.** Marks the ticked places as visited. It reads **To visit** when all of them already are.
 - **Favorite.** Stars the ticked places. It reads **Unfavorite** when all of them already are.
-- **Move.** Sends them to another destination, or a new one. Moving every place out merges the two destinations.
-- **More.** Holds **Delete**, which asks once, then removes them.
+- **More.** Holds **Move**, which sends them to another destination, or a new one, and **Delete**, which asks once, then removes them. Moving every place out merges the two destinations.
 
 Distances are straight lines, so the real walk is somewhat longer.
 
@@ -182,7 +181,7 @@ Email lets people reset a forgotten password themselves, and is required before 
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | | Mail account |
 | `SMTP_SECURITY` | `starttls` | `starttls`, `force_tls` or `off` |
 
-Then use "Send a test email" on the People and sign-up page. Without email, the admin resets a forgotten password by creating a link for that person.
+Then use "Send a test email" on the People and sign-up page. It says there how it went. Without email, the admin resets a forgotten password by creating a link for that person.
 
 Mail is always sent encrypted unless `SMTP_SECURITY` is set to `off` on purpose.
 

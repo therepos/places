@@ -27,6 +27,26 @@ function Person({ p, mine, onManage }) {
   return <button className="person" onClick={onManage} aria-label={`Manage ${p.display_name}`}>{body}<Icon name="more" /></button>;
 }
 
+/** Sends a test email and says beside the button how it went. A mail server can take many seconds to answer. */
+function MailTest() {
+  const [state, setState] = useState(null); // null | "sending" | { ok, text }
+  const send = async () => {
+    setState("sending");
+    try {
+      const res = await api("/admin/test-email", { method: "POST" });
+      setState({ ok: true, text: `Sent to ${res.sent_to}. If it is not there in a minute, check spam.` });
+    } catch (e) {
+      setState({ ok: false, text: e.message });
+    }
+  };
+  return (
+    <div className="mail-test">
+      <button className="btn small" onClick={send} disabled={state === "sending"}>{state === "sending" ? "Sending…" : "Send a test email"}</button>
+      <span role="status" className={state?.text ? (state.ok ? "ok" : "bad") : ""}>{state?.text || ""}</span>
+    </div>
+  );
+}
+
 /** Who has an account, how people get in, and a few server choices. Never anyone's places. */
 export default function Admin() {
   const app = useApp();
@@ -134,7 +154,7 @@ export default function Admin() {
           {settings.email_enabled ? (
             <>
               <p><b>Email is on.</b> Links in emails point to {settings.public_address}.</p>
-              <button className="btn ghost small" onClick={() => call(() => api("/admin/test-email", { method: "POST" })).then((r) => r && app.notify(`Test sent to ${r.sent_to}`))}>Send a test email</button>
+              <MailTest />
             </>
           ) : (
             <p><b>Email is off.</b> To turn it on, add <code>DOMAIN</code>, <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_FROM</code>, <code>SMTP_USERNAME</code>, <code>SMTP_PASSWORD</code> and <code>SMTP_SECURITY</code> to the stack’s environment variables, the same ones Vaultwarden uses. Until then, you reset a forgotten password by creating a link for that person here.</p>

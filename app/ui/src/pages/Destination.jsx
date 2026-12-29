@@ -469,7 +469,6 @@ export default function Destination({ id, wide, selectedId }) {
       <button disabled={routable.length < 2} onClick={() => setMenu("start")}><Icon name="route" size={22} />Route</button>
       <button disabled={!chosen.length} onClick={() => bulk(allVisited ? "unvisited" : "visited")}><Icon name={allVisited ? "refresh" : "check"} size={22} />{allVisited ? "To visit" : "Visited"}</button>
       <button disabled={!chosen.length} onClick={() => bulk(allFavorite ? "unfavorite" : "favorite")}><Icon name={allFavorite ? "starFill" : "star"} size={22} />{allFavorite ? "Unfavorite" : "Favorite"}</button>
-      <button disabled={!chosen.length} onClick={() => setMenu("move")}><Icon name="move" size={22} />Move</button>
       <button disabled={!chosen.length} onClick={() => setMenu("more")}><Icon name="more" size={22} />More</button>
     </div>
   ) : planned && draft ? (
@@ -597,7 +596,8 @@ export default function Destination({ id, wide, selectedId }) {
       {/* Delete is always behind a menu, never a button that can be tapped by mistake. */}
       {menu === "more" && (
         <Sheet title={`${chosen.length} selected`} onClose={() => setMenu(null)}>
-          <Option icon="trash" label="Delete" danger onClick={() => setMenu("delete")} />
+          <Option icon="move" label="Move" hint="To another destination, or a new one" onClick={() => setMenu("move")} />
+          <Option icon="trash" label="Delete" hint="Asks once more first" danger onClick={() => setMenu("delete")} />
         </Sheet>
       )}
       {menu === "delete" && (
