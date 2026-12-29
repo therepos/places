@@ -70,9 +70,9 @@ Distances are straight lines, so the real walk is somewhat longer.
 
 ### Routes
 
-Start one from the **Routes** tab with **+**, then tick places from any of your destinations. A route can cross from one to another, such as Singapore to Johor Bahru. You can also start inside a destination, from its three-dot menu and **Select**; search there to tick a place from elsewhere. While ticking, the search field also adds places you have not saved yet.
+Start one from the **Routes** tab with **+**, then search or use the filter to find places, and tick the ones to visit. They can be in any of your destinations, so a route can cross from one to another, such as Singapore to Johor Bahru. With the search and filter cleared, the list and the map show just what you have ticked. You can also start inside a destination, from its three-dot menu and **Select**; search there to tick a place from elsewhere. While ticking, the search field also adds places you have not saved yet.
 
-After you tick places and tap **Next**, you choose where the route starts: your location, any of your places, or somewhere you search for. The new route is then shown by itself: only its stops, in order.
+After you tick places and tap **Next**, you choose where the route starts: your location, one of the ticked places, or anywhere else you find by search or filter. The new route is then shown by itself: only its stops, in order.
 
 - **Save** keeps it. It asks for a name, offered as "Route 1", which you can type over.
 - **Cancel** throws it away. Nothing is kept until you save.
@@ -85,15 +85,15 @@ Saved routes live under the **Routes** tab, on all your devices, headed by the d
 
 A stop you mark visited drops off its route. When the last one is, the route is completed too. A completed route shows all its stops again, and **Reopen** puts them back to visit.
 
-The three-dot menu on a route offers **Rename**, **Edit** and its destinations. Edit shows your places with the route's stops ticked: tick or untick places, tap **Next**, and save. The route keeps its name unless you type another.
+The three-dot menu on a route offers **Rename** and **Edit**. Edit opens the list of ticked places with the route's stops in it: add or take away places, tap **Next**, and save. The route keeps its name unless you type another.
 
 On the Routes tab itself, hold a route, or open the three-dot menu and tap **Select**, to tick several. **Mark visited** and **Delete** then act on all of them, and **Edit** on one.
 
 ### Find a place, and notes
 
-Every destination has a search field above its list. It looks through each place's name, category, area, address and your notes, and narrows the map as well. Places ticked while searching stay ticked when the search is cleared.
+Every destination has a search field above its list. It looks through each place's name, category, area, address and your notes, for all the words you type, in any order. It narrows the map as well. Places ticked while searching stay ticked when the search is cleared.
 
-Places that match in your other destinations are listed below, so you never add one twice.
+Places that match in your other destinations are listed below, so you never add one twice. What you have saved is always listed as from your destinations, and only what you have not as **From Google**.
 
 With a Google key, the same field finds places you have not saved yet. When nothing you saved matches, Google's matches appear under the field, each with a **+** to add it. When something does match, tap **More from Google** to see them. That way filtering your own list never spends a lookup. A new place is filed where it belongs, which is usually the destination you are in.
 

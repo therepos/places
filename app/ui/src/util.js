@@ -179,7 +179,7 @@ export function groupByCountry(destinations, places) {
 export function searchSaved(text, destinations, places) {
   const q = text.trim().toLowerCase();
   if (!q) return { destinations: [], places: [] };
-  const has = (...fields) => fields.some((f) => (f || "").toLowerCase().includes(q));
+  const has = (...fields) => wordsIn(q, fields);
   const starts = (name) => ((name || "").toLowerCase().startsWith(q) ? 0 : 1);
   const names = Object.fromEntries(destinations.map((d) => [d.id, d.name]));
   return {
@@ -273,15 +273,26 @@ export function drawer(destinations, places) {
   return (p) => onOurMap(p, p.country || countries.get(p.destination_id));
 }
 
-/** Whether a saved place matches what was typed: its name, kind, area, address or your notes. */
-export function placeMatches(p, text) {
-  const q = text.trim().toLowerCase();
-  return !q || [p.name, p.local_name, p.place_type, p.district, p.city, p.address, p.note].some((f) => (f || "").toLowerCase().includes(q));
+// Letters without their accents, in lower case, so "mong" finds "Mòng".
+const fold = (text) => (text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Whether every word typed is somewhere in these fields, in any order: "johor utc" finds "UTC Johor". Spaces do
+ *  not count against a name either: "midvalley" finds "Mid Valley". */
+function wordsIn(text, fields) {
+  const words = fold(text).split(/\s+/).filter(Boolean);
+  const all = fields.map(fold).join("\n");
+  return words.every((w) => all.includes(w)) || (words.join("").length > 3 && fields.some((f) => fold(f).replace(/\s+/g, "").includes(words.join(""))));
 }
 
+/** Whether a saved place matches what was typed: its name, kind, area, address or your notes. */
+export function placeMatches(p, text) {
+  return wordsIn(text, [p.name, p.local_name, p.place_type, p.district, p.city, p.address, p.note]);
+}
+
+/** A name in three parts, the middle one being what was typed, or else the first word of it that is there. */
 export function matchParts(name, text) {
-  const q = text.trim();
-  const at = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  const low = name.toLowerCase();
+  const q = [text.trim(), ...text.trim().split(/\s+/)].find((w) => w && low.includes(w.toLowerCase()));
+  const at = q ? low.indexOf(q.toLowerCase()) : -1;
   return at < 0 ? [name, "", ""] : [name.slice(0, at), name.slice(at, at + q.length), name.slice(at + q.length)];
 }
 
