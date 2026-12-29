@@ -64,7 +64,7 @@ In a destination, hold a place, or open the three-dot menu and tap **Select**. T
 - **Visited.** Marks the ticked places as visited. It reads **To visit** when all of them already are.
 - **Favorite.** Stars the ticked places. It reads **Unfavorite** when all of them already are.
 - **Move.** Sends them to another destination, or a new one. Moving every place out merges the two destinations.
-- **Delete.** Asks once, then removes them.
+- **More.** Holds **Delete**, which asks once, then removes them.
 
 Distances are straight lines, so the real walk is somewhat longer.
 
@@ -82,13 +82,14 @@ Saved routes live under the **Routes** tab, on all your devices, headed by the d
 
 - **Google Maps**, or your map app, which opens the route.
 - **Mark visited.** Marks every stop visited and moves the route to **Completed**, at the end of the tab.
-- **Delete.** Lets the route go and marks nothing.
 
 A stop you mark visited drops off its route. When the last one is, the route is completed too. A completed route shows all its stops again, and **Reopen** puts them back to visit.
 
-The three-dot menu on a route offers **Rename** and **Edit**. Edit opens the list of its places: add or take some off, tap **Next**, and save. The route keeps its name unless you type another.
+A start that is not one of the stops is shown above them, without a number.
 
-On the Routes tab itself, hold a route, or open the three-dot menu and tap **Select**, to tick several. **Mark visited** and **Delete** then act on all of them, and **Edit** on one.
+The three-dot menu on a route offers **Rename**, **Edit** and **Delete**, which lets the route go and marks nothing. Edit opens the list of its places: add or take some off, tap **Next**, and save. The route keeps its name unless you type another.
+
+On the Routes tab itself, hold a route, or open the three-dot menu and tap **Select**, to tick several. **Mark visited**, and **Delete** under **More**, then act on all of them, and **Edit** on one.
 
 ### Find a place, and notes
 

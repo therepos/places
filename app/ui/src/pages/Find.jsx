@@ -3,7 +3,7 @@ import { useApp } from "../store.jsx";
 import { Link, goBack, navigate } from "../router.jsx";
 import { formatKm, isMapsLink, safeUrl, sourceName, tint, nameFromLink } from "../util.js";
 import Icon from "../components/Icon.jsx";
-import Sheet from "../components/Sheet.jsx";
+import Sheet, { Option } from "../components/Sheet.jsx";
 import { ItemThumb, itemTitle } from "./Inbox.jsx";
 
 /** Turn an inbox item, a typed name or a Google Maps link into a saved place. */
@@ -23,6 +23,7 @@ export default function Find({ itemId, q = "", link = "" }) {
   const [added, setAdded] = useState([]);
   const [saving, setSaving] = useState(null);
   const [manual, setManual] = useState(false);
+  const [menu, setMenu] = useState(false);
   const input = useRef(null);
   const seq = useRef(0);
 
@@ -143,6 +144,7 @@ export default function Find({ itemId, q = "", link = "" }) {
     navigate("/inbox", { replace: true });
   };
   const discard = async () => {
+    setMenu(false);
     if (await app.deleteInbox(item.id)) { app.notify("Removed from inbox"); navigate("/inbox", { replace: true }); }
   };
 
@@ -152,6 +154,7 @@ export default function Find({ itemId, q = "", link = "" }) {
         <button className="icon-btn" onClick={() => goBack(item ? "/inbox" : "/")} aria-label="Back"><Icon name="back" /></button>
         <h1>Find place</h1>
         {safeUrl(item?.url) && <a className="pill outline" href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer">Open post <Icon name="external" size={12} /></a>}
+        {item && <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Options for this post"><Icon name="more" /></button>}
       </header>
 
       {item && (
@@ -252,10 +255,14 @@ export default function Find({ itemId, q = "", link = "" }) {
       {item && (
         <footer className="find-foot">
           <button className="btn" onClick={done}>{added.length ? "Done with this post" : "Mark as sorted"}</button>
-          <button className="text-btn danger" onClick={discard}>Delete from inbox</button>
         </footer>
       )}
 
+      {menu && (
+        <Sheet title="Inbox" onClose={() => setMenu(false)}>
+          <Option icon="trash" label="Delete" hint="Takes this post out of the inbox" danger onClick={discard} />
+        </Sheet>
+      )}
       {manual && <Manual name={query.trim()} source={source} link={linkInfo} onClose={() => setManual(false)} onSaved={(res) => { setManual(false); finish(res, query.trim()); }} />}
     </div>
   );
