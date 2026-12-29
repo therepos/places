@@ -296,9 +296,11 @@ button.num { position: relative; } button.num::after { content: ""; position: ab
 .finds .list-head { margin: 14px 4px 2px; }
 .opt.find { gap: 12px; } .opt.find .opt-text { flex: 1; min-width: 0; } .opt.find .add-found { flex-shrink: 0; border: 1px solid var(--line); color: var(--ink); } .opt.find .add-found:disabled { opacity: .4; }
 .opt.more-google { color: var(--ink); } .opt.more-google .opt-text { flex: 1; text-align: left; } .opt.more-google > .icon { color: var(--soft); }
-.kind-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; flex-shrink: 0; }
-.kind-row button { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); font-size: 13.5px; font-weight: 500; color: var(--ink); }
-.kind-row button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.kind-menu { position: relative; flex-shrink: 0; }
+.kind-menu [role=menu] { position: absolute; z-index: 20; right: 0; top: calc(100% + 6px); min-width: 190px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 28px var(--shadow); }
+.kind-menu [role=menu] button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; font-size: 15px; font-weight: 500; color: var(--ink); }
+.kind-menu [role=menu] button:hover, .kind-menu [role=menu] button[aria-checked="true"] { background: var(--surface); }
+.kind-menu [role=menu] small { color: var(--mid); font-size: 13.5px; font-weight: 400; }
 .start-find { margin: 0 0 6px; flex-shrink: 0; } .start-find .start-search { margin: 0; }
 .sheet .list-head { margin: 12px 2px 2px; }
 button.fab { border: 0; font: inherit; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }

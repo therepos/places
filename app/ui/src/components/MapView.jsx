@@ -19,8 +19,8 @@ function pinIcon(p, selected) {
 
 /** Map of a destination's places. `places` items: {id, lat, lng, name, num, visited}. */
 /** `padRight` is the width of anything covering the right edge of the map, such as the place panel.
- *  The map is framed on its places, or only on those marked `focus` when there are any, and on all of `route`. */
-export default function MapView({ places, selectedId, onSelect, me, onLocate, locating, tiles, padRight = 0, centre, route }) {
+ *  The map is framed on its places and on all of `route`. With no places it shows `centre`, and says `empty`. */
+export default function MapView({ places, selectedId, onSelect, me, onLocate, locating, tiles, padRight = 0, centre, route, empty = "Places saved without a map position are listed below." }) {
   const el = useRef(null);
   const map = useRef(null);
   const layer = useRef(null);
@@ -74,8 +74,7 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
     const signature = `${route ? "route " : ""}${places.map((p) => p.id).sort().join(",")}`;
     if (places.length && signature !== fitted.current) {
       fitted.current = signature;
-      const focus = places.filter((p) => p.focus);
-      const frame = [...(focus.length ? focus : places), ...(route || [])]; // a route may set out from somewhere that has no pin
+      const frame = [...places, ...(route || [])]; // a route may set out from somewhere that has no pin
       if (frame.length === 1) m.setView([frame[0].lat, frame[0].lng], 15);
       else m.fitBounds(L.latLngBounds(frame.map((p) => [p.lat, p.lng])), { paddingTopLeft: [36, 36], paddingBottomRight: [36 + padRight, 36], maxZoom: 16 });
     }
@@ -106,7 +105,7 @@ export default function MapView({ places, selectedId, onSelect, me, onLocate, lo
   return (
     <div className="map">
       <div ref={el} className="map-canvas" role="application" aria-label="Map of saved places" />
-      {!places.length && <div className="map-empty"><span>Places saved without a map position are listed below.</span></div>}
+      {!places.length && <div className="map-empty"><span>{empty}</span></div>}
       {onLocate && (
         <button className="map-btn locate" onClick={onLocate} disabled={locating}
           aria-label="Show places nearest to me first" title="Nearest to me first">

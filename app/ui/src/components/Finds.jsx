@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import Icon from "./Icon.jsx";
 
@@ -39,6 +39,9 @@ function useGoogle(term, near, on) {
  * Each Google search is a paid lookup, so filtering your own list must not spend one. When nothing saved
  * matches, Google is asked by itself. When something does, it waits to be asked: `offer` is then true and
  * `ask` does it, which is how another branch of a place you already have is found.
+ *
+ * Google may answer with a place you have saved, when its name is not what you typed. Those come apart, in
+ * `saved`, to be listed with your own places and never as something new.
  */
 export function useFinds(term, near, savedCount) {
   const app = useApp();
@@ -46,8 +49,12 @@ export function useFinds(term, near, savedCount) {
   useEffect(() => { if (!term) setAsked(false); }, [term]);
   const can = !!app.meta.google && term.length >= 3;
   const looking = can && (savedCount === 0 || asked);
-  const { found, status } = useGoogle(term, near, looking);
-  return { looking, offer: can && !looking, ask: () => setAsked(true), found, status };
+  const { found: all, status } = useGoogle(term, near, looking);
+  const { found, saved } = useMemo(() => {
+    const mine = (r) => (r.saved_id && app.data.places.find((p) => p.id === r.saved_id)) || null;
+    return { found: all && all.filter((r) => !mine(r)), saved: (all || []).map(mine).filter(Boolean) };
+  }, [all, app.data.places]);
+  return { looking, offer: can && !looking, ask: () => setAsked(true), found, saved, status };
 }
 
 /** The block under a list: Google's matches, each drawn by `row`, or the row that asks for them. */
@@ -61,7 +68,7 @@ export default function Finds({ finds, row }) {
       </button>
     );
   }
-  if (!finds.looking) return null;
+  if (!finds.looking || (finds.found?.length === 0 && finds.saved.length > 0)) return null;
   return (
     <div className="finds" aria-live="polite">
       <h2 className="list-head">From Google</h2>
@@ -73,25 +80,9 @@ export default function Finds({ finds, row }) {
   );
 }
 
-/** One of Google's matches, with a button that saves it. One you have already saved says where it is instead,
- *  and `onSaved` opens it, or ticks it when `picked` holds the ids ticked so far. */
-export function FindRow({ place, onAdd, onSaved, picked }) {
-  const { data } = useApp();
+/** One of Google's matches, with a button that saves it. */
+export function FindRow({ place, onAdd }) {
   const [busy, setBusy] = useState(false);
-  const saved = place.saved_id ? data.places.find((p) => p.id === place.saved_id) : null;
-  if (saved) {
-    const on = picked?.includes(saved.id);
-    const text = <span className="opt-text"><b>{saved.name}</b><small>Saved in {data.destinations.find((d) => d.id === saved.destination_id)?.name}</small></span>;
-    return picked ? (
-      <button className={`opt route-pick${on ? " on" : ""}`} role="checkbox" aria-checked={on} onClick={() => onSaved(saved)}>
-        <span className={`box${on ? " on" : ""}`} aria-hidden="true">{on && <Icon name="check" size={15} />}</span>{text}
-      </button>
-    ) : (
-      <button className="opt more-google" onClick={() => onSaved(saved)}>
-        <span className="opt-icon"><Icon name="pin" /></span>{text}<Icon name="chevron" size={18} />
-      </button>
-    );
-  }
   return (
     <div className="opt find">
       <span className="opt-icon"><Icon name="pin" /></span>

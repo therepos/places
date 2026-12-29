@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Link, goBack, navigate, useBackCloses, useLocation } from "../router.jsx";
-import { KINDS, countryOf, destinationsOf, directionsUrl, drawer, formatKm, kindOf, km, mapsAppFor, matchParts, noteRecentDestination, onOurMap, openState, placeMatches, routeStops, routeUrl, shortDate, suggestOrder, todayHours } from "../util.js";
+import { KINDS, countryOf, destinationsOf, directionsUrl, drawer, formatKm, kindOf, km, mapsAppFor, matchParts, noteRecentDestination, onOurMap, openState, placeMatches, recentDestination, routeStops, routeUrl, shortDate, suggestOrder, todayHours } from "../util.js";
 import Icon from "../components/Icon.jsx";
 import MapView from "../components/MapView.jsx";
 import Tabs from "../components/Tabs.jsx";
 import Sheet, { Option } from "../components/Sheet.jsx";
+import KindMenu from "../components/KindMenu.jsx";
 import Finds, { FindRow, useFinds } from "../components/Finds.jsx";
 import PlaceView from "./PlaceView.jsx";
 
@@ -115,8 +116,11 @@ export default function Destination({ id, wide, selectedId }) {
   const everything = useMemo(() => [...todo, ...visited], [todo, visited]);
   // A route is a screen of its own: only its stops, in order, with no search or filter.
   const narrowed = !planned && (show !== "all" || asked !== "");
+  // Putting a route together starts from an empty list: it holds the places ticked, in the order they were, and
+  // a search or a filter brings up others to tick.
   const listed = useMemo(() => {
     if (planned) return todo.filter((p) => p.stop);
+    if (ticking && !narrowed) return (picked || []).map((pid) => everything.find((p) => p.id === pid)).filter(Boolean).map((p) => ({ ...p, under: false }));
     if (!narrowed) return everything;
     const kept = everything.filter((p) => fits(p, show) && placeMatches(p, asked));
     const here = new Set(kept.map((p) => p.id));
@@ -124,7 +128,7 @@ export default function Destination({ id, wide, selectedId }) {
     // A route keeps its own numbers while any of its stops is in view. Otherwise the numbers run over what is left.
     const number = counter();
     return left.some((p) => p.stop) ? left : left.map((p) => ({ ...p, num: number(p), kids: 0 })); // what is found is shown open
-  }, [everything, todo, planned, narrowed, show, asked]);
+  }, [everything, todo, planned, narrowed, show, asked, ticking, picked]);
   // A group is closed until it is opened. It is shown open while places are being ticked, and when a search
   // or filter has found what is in it.
   const groupsOpen = narrowed || planned || picking;
@@ -139,40 +143,50 @@ export default function Destination({ id, wide, selectedId }) {
     return { away: [...kept, ...found], hits: found.length };
   }, [app.data.places, anywhere, id, asked, show, picked]);
   // What Google has for what was typed, to add without leaving the list.
-  const near = dest?.lat != null ? { lat: dest.lat, lng: dest.lng } : all.find((p) => p.located && picked?.includes(p.id)) || null;
+  // It looks near this destination, or for a route near what is ticked, or else near where you were last.
+  const lastDest = app.data.destinations.find((d) => d.id === recentDestination(app.user?.id) && d.lat != null) || app.data.destinations.find((d) => d.lat != null);
+  const around = dest || lastDest;
+  const near = (anywhere && all.find((p) => p.located && picked?.includes(p.id))) || (around?.lat != null ? { lat: around.lat, lng: around.lng } : null);
   const finds = useFinds(planned ? "" : asked, near, listed.length + hits);
+  // Places you have that only Google's search brought up. They are listed with your own.
+  const known = useMemo(() => finds.saved.filter((p) => ![...listed, ...away].some((l) => l.id === p.id)), [finds.saved, listed, away]);
   const numbered = useMemo(() => new Map(narrowed ? listed.map((p) => [p.id, p.num]) : []), [narrowed, listed]);
 
   // A place shown under another shares its pin, which says how many it stands for. While ticking places,
   // or when one of them is open, each has a pin of its own.
   const tucked = useMemo(() => new Set(picking ? [] : listed.filter((p) => p.under && p.id !== selectedId).map((p) => p.id)), [listed, picking, selectedId]);
-  // Editing a route frames the map on the destinations it runs through, not on every place you have.
-  const about = useMemo(() => destinationsOf(editing ? routeStops(editing, app.data.places, drawn).stops : [], app.data.destinations).map((d) => d.id), [editing, app.data, drawn]);
   const mapped = useMemo(() => {
     const ticked = (p) => picking && picked.includes(p.id);
     if (planned) return listed;
-    if (!anywhere) return [...everything, ...away.filter(ticked)];
-    return narrowed ? [...listed, ...everything.filter((p) => ticked(p) && !listed.some((l) => l.id === p.id))] : everything;
-  }, [planned, listed, anywhere, everything, away, picking, picked, narrowed]);
+    if (!ticking) return [...everything, ...away.filter(ticked)];
+    const shown = [...listed, ...known];
+    return [...shown, ...everything.filter((p) => ticked(p) && !shown.some((l) => l.id === p.id))];
+  }, [planned, listed, ticking, everything, away, known, picking, picked]);
   const pins = useMemo(() => mapped.filter((p) => p.located && !tucked.has(p.id)).map((p) => ({
     ...drawn(p),
-    focus: !narrowed && about.includes(p.destination_id),
     more: listed.filter((k) => k.parent_id === p.id && tucked.has(k.id)).length,
     num: numbered.has(p.id) ? numbered.get(p.id) : p.num,
     // One colour says it all: yellow a favorite, grey visited, dark still to visit. A dot has no number.
     look: picking ? (picked.includes(p.id) ? "picked" : "dot")
       : `${(narrowed ? numbered.get(p.id) : p.num) == null ? "dot " : ""}${p.favorite ? "fav" : p.visited ? "visited" : ""}`.trim(),
   })).concat(planned && !picking && plan.start === "point" && plan.here ? [{ id: -1, name: plan.label, lat: plan.here.lat, lng: plan.here.lng, look: "start" }] : []),
-  [mapped, listed, tucked, drawn, picking, picked, planned, plan, narrowed, numbered, about]);
+  [mapped, listed, tucked, drawn, picking, picked, planned, plan, narrowed, numbered]);
   const routeOn = planned;
   const route = useMemo(() => (routeOn && !picking ? [...(fromPoint ? [fromPoint] : []), ...stops.map(drawn)] : null), [routeOn, picking, fromPoint, stops, drawn]);
-  const centre = useMemo(() => (dest?.lat != null ? onOurMap({ lat: dest.lat, lng: dest.lng }, country) : null), [dest?.lat, dest?.lng, country]);
+  const aroundCountry = around ? countryOf(around, app.data.places) : "";
+  const centre = useMemo(() => (around?.lat != null ? onOurMap({ lat: around.lat, lng: around.lng }, aroundCountry) : null), [around?.lat, around?.lng, aroundCountry]);
 
-  const toggle = useCallback((pid) => setPicked((now) => (now.includes(pid) ? now.filter((x) => x !== pid) : [...now, pid])), []);
+  const toggle = useCallback((pid) => setPicked((now) => now && (now.includes(pid) ? now.filter((x) => x !== pid) : [...now, pid])), []);
   // On a wide screen the place opens beside the list, so the route that is showing has to come along.
   const placeLink = useCallback((pid) => `/p/${pid}${wide ? routeQuery : ""}`, [wide, routeQuery]);
   const open = useCallback((pid) => { if (pid > 0) navigate(placeLink(pid), { replace: location.pathname.startsWith("/p/") }); }, [placeLink]);
-  const onSelect = picking ? toggle : open;
+  // Taking a place off the ticked ones takes it out of sight as well, so that can be undone.
+  const { notify } = app;
+  const tick = useCallback((pid) => {
+    toggle(pid);
+    if (ticking && !narrowed && picked?.includes(pid)) notify(`${all.find((p) => p.id === pid)?.name} taken off`, { label: "Undo", run: () => toggle(pid) });
+  }, [toggle, ticking, narrowed, picked, all, notify]);
+  const onSelect = picking ? tick : open;
 
   const locate = () => {
     if (me) return setMe(null);
@@ -197,6 +211,8 @@ export default function Destination({ id, wide, selectedId }) {
     if (editStarted.current === key) return;
     editStarted.current = key;
     setMenu(null);
+    setText("");
+    setShow("all");
     const first = editing ? editing.ids : [];
     setPicked(first.filter((pid) => all.some((p) => p.id === pid && !p.visited)));
   });
@@ -344,8 +360,8 @@ export default function Destination({ id, wide, selectedId }) {
     return hit ? <>{before}<mark>{hit}</mark>{after}</> : words;
   };
   const destName = (p) => app.data.destinations.find((d) => d.id === p.destination_id)?.name || "";
-  // Its area, or its destination when the list it is in does not already say which one that is.
-  const placeArea = (p) => ((anywhere && !planned && p.visited) || (dest && p.destination_id !== id) ? destName(p) : p.district);
+  // Its area, or its destination when the list it is in is not of one destination.
+  const placeArea = (p) => ((anywhere && !planned) || (dest && p.destination_id !== id) ? destName(p) : p.district);
   const row = (p) => {
     const state = openState(p);
     const on = picking && picked.includes(p.id);
@@ -384,7 +400,7 @@ export default function Destination({ id, wide, selectedId }) {
           onPointerDown={press(p.id)} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
           onContextMenu={(e) => { if (hold.current.touch) e.preventDefault(); }}>
           {picking ? (
-            <button className="main" role="checkbox" aria-checked={on} onClick={() => toggle(p.id)}>{lead}{text}</button>
+            <button className="main" role="checkbox" aria-checked={on} onClick={() => tick(p.id)}>{lead}{text}</button>
           ) : (
             <>
               {lead}
@@ -402,13 +418,16 @@ export default function Destination({ id, wide, selectedId }) {
   // Headings appear only when a list really has two kinds of rows in it.
   const go = listed.filter((p) => !p.visited);
   const done = listed.filter((p) => p.visited);
-  // While a route is put together, places are listed by destination: first the ones it already runs through.
-  const byDest = [...app.data.destinations].sort((x, y) => about.includes(y.id) - about.includes(x.id) || x.name.localeCompare(y.name));
-  const groups = planned ? [["", listed]] : [
-    ...(anywhere ? byDest.map((d) => [d.name, go.filter((p) => p.destination_id === d.id)]) : [["", go]]),
-    [show === "visited" ? "" : "Visited", done],
-    ["In other destinations", away],
-  ];
+  const kindName = KIND_KEYS.has(show) ? ` · ${SHOWS[show]}` : "";
+  const inOrder = (rows) => [...rows].sort((a, b) => a.visited - b.visited || destName(a).localeCompare(destName(b))); // one destination after the other
+  const groups = planned ? [["", listed]]
+    : ticking ? [[narrowed ? `From Destinations${kindName}` : "", narrowed ? [...inOrder(listed), ...known] : listed]]
+    : [
+      ["", [...go, ...known.filter((p) => p.destination_id === id)]],
+      [show === "visited" ? "" : "Visited", done],
+      ["From other destinations", [...away, ...known.filter((p) => p.destination_id !== id)]],
+    ];
+  const nothing = groups.every(([, rows]) => !rows.length);
 
   const bar = picking && ticking ? (
     <div className="dest-bar acts" role="toolbar" aria-label={editing ? `Edit ${editing.name}` : "New route"}>
@@ -444,7 +463,7 @@ export default function Destination({ id, wide, selectedId }) {
     <div className={`dest-page${selected && wide ? " has-panel" : ""}${wide && listHidden ? " list-hidden" : ""}`}>
       <div className="dest-map">
         <MapView places={pins} selectedId={selectedId} onSelect={onSelect} me={me || (planned && plan.start === "me" ? plan.here : null)} onLocate={locate} locating={locating} tiles={app.meta.tiles}
-          padRight={wide && selected ? 400 : 0} centre={centre} route={route} />
+          padRight={wide && selected ? 400 : 0} centre={centre} route={route} empty={ticking ? "The places you tick show here." : undefined} />
         {!wide && <button className="map-btn back" onClick={() => goBack(anywhere ? "/routes" : "/")} aria-label={anywhere ? "Back to routes" : "Back to destinations"}><Icon name="back" /></button>}
         {wide && (
           <button className="map-btn back" onClick={() => hideList(!listHidden)} aria-expanded={!listHidden}
@@ -490,12 +509,14 @@ export default function Destination({ id, wide, selectedId }) {
                 aria-label={`Search ${SHOWS[show] || (dest ? dest.name : "your places")}`} placeholder={SHOWS[show] && !KIND_KEYS.has(show) ? `Search ${SHOWS[show]}` : "Search"} />
               {text && <button type="button" className="icon-btn plain" onClick={() => setText("")} aria-label="Clear search"><Icon name="x" size={16} /></button>}
             </label>
-            <button className={`icon-btn filter-btn${show !== "all" ? " on" : ""}`} onClick={() => setMenu("filter")}
-              aria-label={SHOWS[show] ? `Filter: ${SHOWS[show]}` : "Filter"}><Icon name="filter" /></button>
+            {ticking ? <KindMenu places={all} kind={show} onKind={setShow} /> : (
+              <button className={`icon-btn filter-btn${show !== "all" ? " on" : ""}`} onClick={() => setMenu("filter")}
+                aria-label={SHOWS[show] ? `Filter: ${SHOWS[show]}` : "Filter"}><Icon name="filter" /></button>
+            )}
           </div>
         )}
-        {listed.length + away.length === 0 && !finds.looking ? (
-          <p className="list-empty" aria-live="polite">{asked ? `Nothing here matches “${asked}”.` : SHOWS[show] ? `Nothing under ${SHOWS[show]}.` : anywhere ? "Save a place first, and a route can be made from it." : "No places here yet."}</p>
+        {nothing && !finds.looking ? (
+          <p className="list-empty" aria-live="polite">{asked ? `Nothing here matches “${asked}”.` : SHOWS[show] ? `Nothing under ${SHOWS[show]}.` : ticking ? "Search or filter to find places, then tick the ones to visit." : "No places here yet."}</p>
         ) : groups.map(([title, rows], i) => rows.length > 0 && (
           <div key={i}>
             {title && <h2 className="list-head">{title} · {rows.length}</h2>}
@@ -510,7 +531,7 @@ export default function Destination({ id, wide, selectedId }) {
             </ol>
           </div>
         ))}
-        {!planned && <Finds finds={finds} row={(r) => <FindRow key={r.google_place_id} place={r} onAdd={addFound} onSaved={(p) => onSelect(p.id)} picked={picked} />} />}
+        {!planned && <Finds finds={finds} row={(r) => <FindRow key={r.google_place_id} place={r} onAdd={addFound} />} />}
         {wide && bar}
       </section>
       {!wide && bar}
@@ -539,7 +560,7 @@ export default function Destination({ id, wide, selectedId }) {
           </div>
         </Sheet>
       )}
-      {menu === "start" && <StartSheet stops={routable} places={all} drawn={drawn} near={near} busy={locating} onClose={() => setMenu(null)} onRoute={routeFrom} />}
+      {menu === "start" && <StartSheet stops={routable} drawn={drawn} near={near} busy={locating} onClose={() => setMenu(null)} onRoute={routeFrom} />}
       {menu === "delete" && (
         <Sheet title={`Delete ${count(chosen.length, "place", "places")}?`} onClose={() => setMenu(null)}>
           <p className="sheet-note">{chosen.length <= 3 ? chosen.map((p) => p.name).join(", ") : `${chosen.length} places`}. Your notes on them go too. This cannot be undone.</p>
@@ -553,7 +574,6 @@ export default function Destination({ id, wide, selectedId }) {
         <Sheet title={plan.name} onClose={() => setMenu(null)}>
           <Option icon="note" label="Rename" onClick={() => setMenu("route-name")} />
           {!finished && <Option icon="check" label="Edit" hint="Add or take away stops" onClick={() => { setMenu(null); navigate(`/route?edit=${plan.id}`, { replace: true }); }} />}
-          {through.map((d) => <Option key={d.id} icon="globe" label={d.name} hint="Every place there" onClick={() => { setMenu(null); navigate(`/d/${d.id}`); }} />)}
         </Sheet>
       )}
       {menu === "route-name" && plan && <RouteName title="Rename route" initial={plan.name} onClose={() => setMenu(null)}
@@ -593,73 +613,60 @@ function MoveSheet({ from, count: n, onClose, onMove }) {
   );
 }
 
-/** Where a route starts: your location unless you pick one of your places, or search for anywhere else. */
-function StartSheet({ stops, places, drawn, near, busy, onClose, onRoute }) {
+/** Where a route starts. It offers your location and the places ticked. Anywhere else is found by a search or a
+ *  filter: another place you have saved, such as your hotel, or one of Google's. */
+function StartSheet({ stops, drawn, near, busy, onClose, onRoute }) {
   const app = useApp();
   const [from, setFrom] = useState({ kind: "me" });
   const [text, setText] = useState("");
   const [kind, setKind] = useState("all");
-  const [kindsOpen, setKindsOpen] = useState(false);
   const term = text.trim();
-  // Your places: the ticked ones first, then the rest, such as your hotel.
+  const asking = term !== "" || kind !== "all";
   const ticked = new Set(stops.map((p) => p.id));
-  const kinds = KINDS.filter(([key]) => key !== "other" || places.some((p) => p.located && kindOf(p) === key));
-  const saved = [...stops, ...places.filter((p) => p.located && !ticked.has(p.id))]
-    .filter((p) => (kind === "all" || kindOf(p) === kind) && placeMatches(p, term));
-  const finds = useFinds(term, near || stops[0], saved.length);
-  const chosen = from.kind === "me" ? "me" : from.kind === "place" ? `p${from.id}` : from.key;
-  // What can be chosen right now. Route waits while the choice made is not among them.
-  const offered = new Set([
-    ...(!term && kind === "all" ? ["me"] : []),
-    ...saved.map((p) => (ticked.has(p.id) ? `p${p.id}` : `s${p.id}`)),
-    ...(finds.looking ? (finds.found || []).map((r) => `g${r.google_place_id}`) : []),
-  ]);
-  const choice = (key, icon, label, sub, value) => {
+  const places = [...stops, ...app.data.places.filter((p) => p.located && !ticked.has(p.id))];
+  const matching = asking ? places.filter((p) => fits(p, kind) && placeMatches(p, term)) : [];
+  const finds = useFinds(term, near, matching.length);
+  const saved = [...matching, ...finds.saved.filter((p) => p.located && !matching.some((m) => m.id === p.id))];
+  const destName = (p) => app.data.destinations.find((d) => d.id === p.destination_id)?.name;
+  // A ticked place is a stop to start at. Any other place is only where the route sets out from.
+  const optionOf = (p) => (ticked.has(p.id)
+    ? { kind: "place", id: p.id, key: `p${p.id}`, name: p.name, sub: [p.place_type, destName(p), "ticked"].filter(Boolean).join(" · ") }
+    : { kind: "point", key: `s${p.id}`, name: p.name, sub: [p.place_type, destName(p)].filter(Boolean).join(" · "), lat: drawn(p).lat, lng: drawn(p).lng });
+  const optionOfFound = (r) => ({ kind: "point", key: `g${r.google_place_id}`, name: r.name, sub: [r.place_type, r.district].filter(Boolean).join(" · "), ...onOurMap({ lat: r.lat, lng: r.lng }, r.country) });
+  const chosen = from.kind === "me" ? "me" : from.key;
+  const choice = (option) => {
+    const key = option.kind === "me" ? "me" : option.key;
     return (
-      <button key={key} className="opt pick" role="radio" aria-checked={key === chosen} onClick={() => setFrom(value)}>
-        <span className="opt-icon"><Icon name={icon} /></span>
-        <span className="opt-text"><b>{label}</b>{sub && <small>{sub}</small>}</span>
+      <button key={key} className="opt pick" role="radio" aria-checked={key === chosen} onClick={() => setFrom(option)}>
+        <span className="opt-icon"><Icon name={option.kind === "me" ? "locate" : "pin"} /></span>
+        <span className="opt-text"><b>{option.kind === "me" ? "My location" : option.name}</b>{option.sub && <small>{option.sub}</small>}</span>
         <span className={`dot${key === chosen ? " on" : ""}`} aria-hidden="true" />
       </button>
     );
   };
-  // A ticked place is a stop to start at. Any other place is only where the route sets out from.
-  const savedChoice = (p) => (ticked.has(p.id)
-    ? choice(`p${p.id}`, "pin", p.name, [p.place_type, "ticked"].filter(Boolean).join(" · "), { kind: "place", id: p.id })
-    : choice(`s${p.id}`, "pin", p.name, p.place_type, { kind: "point", key: `s${p.id}`, name: p.name, ...(({ lat, lng }) => ({ lat, lng }))(drawn(p)) }));
-  const list = (
-    <>
-      {!term && kind === "all" && choice("me", "locate", "My location", "", { kind: "me" })}
-      {saved.map(savedChoice)}
-      <Finds finds={finds} row={(r) => choice(`g${r.google_place_id}`, "pin", r.name, [r.place_type, r.district].filter(Boolean).join(" · "),
-        { kind: "point", key: `g${r.google_place_id}`, name: r.name, ...onOurMap({ lat: r.lat, lng: r.lng }, r.country) })} />
-    </>
-  );
+  const mine = (asking ? saved : stops).map(optionOf);
+  const googles = finds.looking ? (finds.found || []).map(optionOfFound) : [];
+  // What was chosen stays in view, at the top, when the search or filter that found it is gone.
+  const out = from.kind !== "me" && ![...mine, ...googles].some((o) => o.key === from.key);
   return (
     <Sheet title="Start from" onClose={onClose} tall>
       <div className="dest-find start-find">
         <label className={`home-search dest-search start-search${text ? " on" : ""}`}>
           <Icon name="search" size={18} />
           <input type="search" value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="search" aria-label="Search for a place to start from" placeholder="Search" data-quiet="" />
-          {text && <button type="button" className="icon-btn plain" onClick={() => { setText(""); setFrom({ kind: "me" }); }} aria-label="Clear"><Icon name="x" size={16} /></button>}
+          {text && <button type="button" className="icon-btn plain" onClick={() => setText("")} aria-label="Clear"><Icon name="x" size={16} /></button>}
         </label>
-        {kinds.length > 0 && (
-          <button className={`icon-btn filter-btn${kind !== "all" ? " on" : ""}`} aria-expanded={kindsOpen} onClick={() => setKindsOpen(!kindsOpen)}
-            aria-label={kind === "all" ? "Filter" : `Filter: ${KINDS.find(([key]) => key === kind)[1]}`}><Icon name="filter" /></button>
-        )}
+        <KindMenu places={places} kind={kind} onKind={setKind} />
       </div>
-      {kindsOpen && (
-        <div className="kind-row" role="radiogroup" aria-label="Show">
-          {[["all", "All"], ...kinds].map(([key, label]) => (
-            <button key={key} role="radio" aria-checked={kind === key} className={kind === key ? "on" : ""} onClick={() => setKind(key)}>{label}</button>
-          ))}
-        </div>
-      )}
       <div className="sheet-scroll" role="radiogroup" aria-label="Start from">
-        {list}
-        {saved.length === 0 && !finds.looking && (term || kind !== "all") && <p className="status">Nothing you saved matches.</p>}
+        {choice({ kind: "me" })}
+        {out && choice(from)}
+        {asking && mine.length > 0 && <h2 className="list-head">From Destinations{kind !== "all" && ` · ${SHOWS[kind]}`} · {mine.length}</h2>}
+        {mine.map(choice)}
+        {asking && mine.length === 0 && !finds.looking && <p className="status">Nothing you saved matches.</p>}
+        <Finds finds={finds} row={(r) => choice(optionOfFound(r))} />
       </div>
-      <button className="btn block route-go" disabled={busy || !offered.has(chosen)} onClick={() => onRoute(from)}>
+      <button className="btn block route-go" disabled={busy} onClick={() => onRoute(from)}>
         <Icon name="route" size={18} /> {busy ? "Locating" : "Route"}
       </button>
     </Sheet>
