@@ -45,6 +45,13 @@ These apply in every therepos repo. This repo's own rules, outside this section,
 - In cloud sessions use `gh api repos/...`: `gh pr` and other GraphQL commands are blocked there.
 <!-- END shared -->
 
+## App icon
+
+- Chosen by the owner: white background, red pin `#E5322D` on a street map of green `#34B871`, blue `#13BEF9` and
+  yellow `#FFC22E`. Amber stays the accent inside the app.
+- `favicon-v2.svg` is the drawing; the PNG files are made from it. The maskable one is drawn smaller, as phones crop it.
+- Phones and `sw.js` keep icons by file name: a changed icon needs new names (`-v3`), also in the manifest and `index.html`.
+
 ## Development
 
 Moved from the old README. `context.md` holds the working notes: the model, the rules that must keep holding and the design rules.
