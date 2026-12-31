@@ -50,7 +50,7 @@ Record interesting places in a hurry, then see them by destination when planning
 ## Design rules
 Agreed with the owner. Keep to them, so that every screen works the same way.
 - **One way to do a thing.** No second button for what a search bar, tab or menu on the same screen already does.
-- **Plus stands alone.** Adding is a `+` with an accessible name and no word. Words come with it only on an empty screen, where the button is the one thing to do, for a specific action in a card ("Create invitation link"), and in a bottom bar, where every button has a label.
+- **Plus stands alone.** Adding is a `+` with an accessible name and no word. Words come with it only on an empty screen on a laptop, where the button is the one thing to do (a phone has the round `+` there, so no second button), for a specific action in a card ("Create invitation link"), and in a bottom bar, where every button has a label.
 - **Amber is for the main add button on a phone** (`.fab`), favorites, ticked pins and counts. A laptop has the search bar at the top instead.
 - **Delete is never a button in view.** It sits last in a three-dot menu, or under More while selecting. It asks first, or can be undone. Move is in the same place. Deleting an account, in Settings, is the exception, and asks.
 - **Bottom bar.** The three tabs stay on every screen you can stay on, a destination and a saved route included. A bar of actions takes their place only while something is being selected or made, and always has a way out.

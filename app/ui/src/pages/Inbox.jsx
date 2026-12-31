@@ -32,7 +32,7 @@ export default function Inbox() {
       <header className="page-head">
         <h1>Inbox</h1>
         {data.inbox.length > 0 && <span className="sub">{data.inbox.length} to sort</span>}
-        {/* A phone has the round + instead, and an empty inbox has its own button. */}
+        {/* A phone has the round + instead. On a laptop an empty inbox has its own button. */}
         {data.inbox.length > 0 && <Link to="/add" className="icon-btn only-wide" aria-label="Add" title="Add"><Icon name="plus" /></Link>}
       </header>
 
@@ -48,7 +48,7 @@ export default function Inbox() {
         <div className="empty">
           <h2>Inbox is clear</h2>
           <p>Share a post, link or screenshot to Places from any app. It waits here until you turn it into a place.</p>
-          <Link className="btn" to="/add"><Icon name="plus" /> Add something</Link>
+          <Link className="btn only-wide" to="/add"><Icon name="plus" /> Add something</Link>
         </div>
       ) : (
         <ul className="inbox-list">
